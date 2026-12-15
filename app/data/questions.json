@@ -1,0 +1,1055 @@
+{
+  "part1": [
+    {
+      "topic": "Work or studies",
+      "questions": [
+        "Do you work or are you a student?",
+        "What subject are you studying, and why did you choose it?",
+        "What do you enjoy most about your studies?",
+        "Would you like to change anything about your school or university?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Hometown",
+      "questions": [
+        "Where is your hometown?",
+        "What do you like most about living there?",
+        "Has your hometown changed much since you were a child?",
+        "Would you recommend your hometown to tourists? Why?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Home",
+      "questions": [
+        "Do you live in a house or an apartment?",
+        "Which room in your home do you spend the most time in?",
+        "What would you like to change about your home?",
+        "Do you plan to live in the same place in the future?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Free time",
+      "questions": [
+        "What do you usually do in your free time?",
+        "Do you prefer spending free time alone or with other people?",
+        "Did you have the same hobbies when you were younger?",
+        "Is there a new hobby you would like to try?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Technology",
+      "questions": [
+        "How often do you use your phone during the day?",
+        "Which app do you use the most?",
+        "Do you think you spend too much time online?",
+        "What piece of technology would be hard for you to live without?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Food",
+      "questions": [
+        "What kind of food do you like to eat?",
+        "Do you prefer eating at home or in restaurants?",
+        "Can you cook? What dishes can you make?",
+        "Is there any food you disliked as a child but enjoy now?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Weather and seasons",
+      "questions": [
+        "What is the weather usually like where you live?",
+        "Which season do you like best? Why?",
+        "Does the weather affect your mood?",
+        "Do you check the weather forecast every day?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Music",
+      "questions": [
+        "What kind of music do you listen to?",
+        "When do you usually listen to music?",
+        "Have you ever learned to play a musical instrument?",
+        "Do you prefer live music or recorded music?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Friends",
+      "questions": [
+        "How often do you meet your friends?",
+        "What do you usually do together?",
+        "Do you prefer having a few close friends or many friends?",
+        "Have you kept in touch with your school friends?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Reading",
+      "questions": [
+        "Do you like reading?",
+        "Do you prefer paper books or e-books?",
+        "What did you like to read when you were a child?",
+        "Is there a book you would like to read again?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Feeling Bored",
+      "questions": [
+        "Do you think childhood is boring or adulthood is boring?",
+        "What do you do when you feel bored?",
+        "When would you feel bored?",
+        "Do you often feel bored?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Computers and Tablets",
+      "questions": [
+        "Would you like to use a computer or tablet?",
+        "In what conditions would you use a computer or tablet?",
+        "When was the first time you used a computer or tablet?",
+        "What would your life be like without computers or tablets?",
+        "In what conditions would it be difficult for you to use a computer or tablet?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Collecting Things",
+      "questions": [
+        "Where do you usually keep things you need?",
+        "Would you keep old things for a long time? Why?",
+        "Are there any things you have kept from your childhood?",
+        "Do you collect things?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Lost and Found",
+      "questions": [
+        "Have you ever lost your keys?",
+        "Will you post on social media if you lose your item?",
+        "Have you ever lost things?",
+        "Do you report to the police when finding something lost by others? Why?",
+        "What will you do if you find something lost by others?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Street Market",
+      "questions": [
+        "Are there many street markets in your country?",
+        "When was the last time you went to a street market?",
+        "Do you prefer to go shopping in the shopping mall or on the street market?",
+        "What do people usually buy on the street market?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Secondary School",
+      "questions": [
+        "Is there anything you miss about your secondary school?",
+        "What was your favourite subject at secondary school?",
+        "Were there any subjects that you found difficult at secondary school?",
+        "Do you remember your first day at secondary school?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Rubbish and Recycling",
+      "questions": [
+        "Did you recycle when you were a kid?",
+        "Is waste sorting common in your country?",
+        "How do you recycle things like paper and plastic?",
+        "What do you do when you see rubbish on the street?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Advertisement",
+      "questions": [
+        "Have you ever bought something because of an advertisement?",
+        "Do you often see advertisements when you are on your phone or computer?",
+        "What kind of advertising do you like?",
+        "Do you like advertisements?",
+        "Do you see a lot of advertising on trains or other transport?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Shoes",
+      "questions": [
+        "Which do you prefer, fashionable shoes or comfortable shoes?",
+        "How much money do you usually spend on shoes?",
+        "Have you ever bought shoes online?",
+        "Do you like buying shoes? How often?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Names",
+      "questions": [
+        "Do you often forget people's names?",
+        "How do you feel when people can't remember your name?",
+        "How do you remember people's names?",
+        "Is it easy for you to remember people's names?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Websites",
+      "questions": [
+        "Would you like to have your own website?",
+        "Do you prefer getting information from websites or books?",
+        "What have you learned from websites that help with your life or studies?",
+        "What kinds of websites are popular in your country?",
+        "Are there any changes to the websites you often visit?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Public Gardens and Parks",
+      "questions": [
+        "How are the parks today different from those you visited as a kid?",
+        "Would you prefer to play in a personal garden or public garden?",
+        "Are there any parks you want to go to in the future?",
+        "Would you like to see more parks in your city?",
+        "Do you still like going to parks now?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Social Media",
+      "questions": [
+        "Have you ever posted anything on social media?",
+        "What do people often do on social media?",
+        "Do your friends use social media?",
+        "Do you think you spend too much time on social media?",
+        "When did you start using social media?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Clothing",
+      "questions": [
+        "What colour clothes do you like?",
+        "Do you wear different styles of clothes on weekdays and weekends?",
+        "Do you spend a lot of time choosing clothes?",
+        "Do you like wearing T-shirts?",
+        "Do you prefer to wear comfortable and casual clothes or smart clothes?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Films and Cinemas",
+      "questions": [
+        "Do you prefer to watch films at home or in the cinema?",
+        "How often do you watch films?",
+        "Do you think going to the cinema is a good way to spend time with friends?",
+        "Do you often go to the cinema with your friends?",
+        "Did you ever go to the cinema alone as a child?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Pets and Animals",
+      "questions": [
+        "Should schools teach students knowledge about pets or animals?",
+        "Are there many people keeping pets in your country?",
+        "How often do you visit a zoo?",
+        "What's your favourite animal? Why?",
+        "Have you ever visited a zoo?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Morning Routines",
+      "questions": [
+        "Do you like to get up early in the morning?",
+        "What is your morning routine?",
+        "Is breakfast important?",
+        "What do you do right after getting up in the morning?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Weekends",
+      "questions": [
+        "Do you like weekends?",
+        "How do you usually spend your weekends? Do you study or work?",
+        "Do you plan for your weekends?",
+        "When do you spend time with your family?",
+        "What did you do last weekend?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    }
+  ],
+  "part2": [
+    {
+      "topic": "A place you would like to visit",
+      "cue": "Describe a place you would like to visit in the future.",
+      "bullets": [
+        "where it is",
+        "how you learned about it",
+        "what you would do there"
+      ],
+      "explain": "and explain why you want to visit this place.",
+      "part3": [
+        "Why do people enjoy travelling to other countries?",
+        "How has tourism changed in your country in recent years?",
+        "Can tourism have a negative effect on local communities?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A person who helped you",
+      "cue": "Describe a person who helped you to achieve something.",
+      "bullets": [
+        "who this person is",
+        "what you wanted to achieve",
+        "how they helped you"
+      ],
+      "explain": "and explain how you felt about their help.",
+      "part3": [
+        "Who usually gives young people advice in your country: parents, teachers or friends?",
+        "Is it better to ask for help or to solve problems on your own?",
+        "Why are some people more willing to help others than others are?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A useful skill",
+      "cue": "Describe a skill you learned that has been useful to you.",
+      "bullets": [
+        "what the skill is",
+        "when and how you learned it",
+        "how often you use it"
+      ],
+      "explain": "and explain why it is useful to you.",
+      "part3": [
+        "Which skills are most important for young people to learn today?",
+        "Should practical skills be taught at school, or only academic subjects?",
+        "Do you think technology will replace the need for some skills?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A memorable event",
+      "cue": "Describe a celebration or event that you remember well.",
+      "bullets": [
+        "what the event was",
+        "when and where it happened",
+        "who was there"
+      ],
+      "explain": "and explain why you remember it so well.",
+      "part3": [
+        "How are traditional celebrations changing in your country?",
+        "Why do some people spend a lot of money on celebrations?",
+        "Are public holidays important for a society?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A book or film",
+      "cue": "Describe a book or film that made a strong impression on you.",
+      "bullets": [
+        "what it was about",
+        "when you read or watched it",
+        "what you liked about it"
+      ],
+      "explain": "and explain why it made a strong impression on you.",
+      "part3": [
+        "Do young people read less than they did in the past?",
+        "Should films be based on true stories?",
+        "How can parents encourage children to read more?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A piece of technology",
+      "cue": "Describe a piece of technology that you find useful.",
+      "bullets": [
+        "what it is",
+        "when you got it",
+        "how you use it"
+      ],
+      "explain": "and explain why you find it useful.",
+      "part3": [
+        "How has technology changed the way people communicate?",
+        "Are there any disadvantages of using technology in education?",
+        "Should there be age limits for using smartphones?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A goal for the future",
+      "cue": "Describe a goal you hope to achieve in the next few years.",
+      "bullets": [
+        "what the goal is",
+        "when you decided on it",
+        "what you are doing to achieve it"
+      ],
+      "explain": "and explain why this goal is important to you.",
+      "part3": [
+        "Is it important for young people to set long-term goals?",
+        "Why do some people give up on their goals?",
+        "Do people today have more opportunities than their parents had?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A difficult decision",
+      "cue": "Describe a time when you had to make a difficult decision.",
+      "bullets": [
+        "what the decision was",
+        "when you made it",
+        "what options you had"
+      ],
+      "explain": "and explain how you felt after making the decision.",
+      "part3": [
+        "What kinds of decisions do young people find most difficult?",
+        "Should parents make important decisions for their children?",
+        "Do people make better decisions when they are older?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A favourite place in your city",
+      "cue": "Describe a place in your city where you like to spend time.",
+      "bullets": [
+        "where it is",
+        "how often you go there",
+        "what you do there"
+      ],
+      "explain": "and explain why you like spending time there.",
+      "part3": [
+        "Do cities have enough public spaces for people to relax?",
+        "What are the advantages of living in a big city?",
+        "How could your city be made better for young people?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A teacher",
+      "cue": "Describe a teacher who has influenced you.",
+      "bullets": [
+        "who the teacher was",
+        "what subject they taught",
+        "what they were like"
+      ],
+      "explain": "and explain how this teacher influenced you.",
+      "part3": [
+        "What qualities make a good teacher?",
+        "Will online learning ever replace traditional classrooms?",
+        "Should teachers be paid more?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A sport or physical activity",
+      "cue": "Describe a sport or physical activity you enjoy.",
+      "bullets": [
+        "what it is",
+        "when you started doing it",
+        "who you do it with"
+      ],
+      "explain": "and explain why you enjoy it.",
+      "part3": [
+        "Why do some people not do any exercise?",
+        "Should the government encourage people to be more active?",
+        "Are professional athletes paid too much?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A gift",
+      "cue": "Describe a gift you gave to someone.",
+      "bullets": [
+        "what the gift was",
+        "who you gave it to",
+        "why you chose it"
+      ],
+      "explain": "and explain how the person reacted.",
+      "part3": [
+        "Is it better to give money or a present?",
+        "Has gift-giving become too commercial?",
+        "Do people in your country give gifts on special occasions?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A journey",
+      "cue": "Describe a long journey you have taken.",
+      "bullets": [
+        "where you went",
+        "how you travelled",
+        "who you went with"
+      ],
+      "explain": "and explain how you felt about the journey.",
+      "part3": [
+        "What are the best ways to travel long distances?",
+        "How will transport change in the future?",
+        "Should people travel less to protect the environment?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "Something you bought",
+      "cue": "Describe something you bought recently that you are happy with.",
+      "bullets": [
+        "what it was",
+        "where you bought it",
+        "how much it cost"
+      ],
+      "explain": "and explain why you are happy with it.",
+      "part3": [
+        "Do people buy too many things they do not need?",
+        "What are the pros and cons of shopping online?",
+        "How does advertising influence what people buy?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A time you learned something new",
+      "cue": "Describe a time when you learned something new outside school.",
+      "bullets": [
+        "what you learned",
+        "where and when you learned it",
+        "who helped you"
+      ],
+      "explain": "and explain how you felt about learning it.",
+      "part3": [
+        "Do adults learn in a different way from children?",
+        "Is it ever too late to learn something new?",
+        "What is the role of the internet in learning today?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A family member",
+      "cue": "Describe a family member you are close to.",
+      "bullets": [
+        "who this person is",
+        "what they are like",
+        "what you do together"
+      ],
+      "explain": "and explain why you feel close to this person.",
+      "part3": [
+        "How have family roles changed in your country?",
+        "Is it better for grandparents to live with their family?",
+        "Do young people spend enough time with their families?"
+      ],
+      "source": "NEXCEL team"
+    },
+    {
+      "topic": "A time when you helped someone",
+      "cue": "Describe a time when you helped someone.",
+      "bullets": [
+        "where you helped him/her",
+        "why you helped",
+        "how you helped"
+      ],
+      "explain": "and explain how you felt about it.",
+      "part3": [
+        "Should children be taught to be kind to others?",
+        "Should people be very kind when they help others?",
+        "Can kids provide any help to parents?",
+        "Should parents give children advice? Why?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A book you enjoyed reading and that made you happy",
+      "cue": "Describe a book you enjoyed reading and that made you happy.",
+      "bullets": [
+        "what kind of book it was",
+        "what it was about",
+        "why you read it"
+      ],
+      "explain": "and explain why it made you happy.",
+      "part3": [
+        "How can parents help children develop a love of reading?",
+        "Why do some people prefer watching movies to reading books?",
+        "Are success books useful to everyone?",
+        "Do you think people should read the original book before watching the movie?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person you know who has healthy habits and a healthy daily routine",
+      "cue": "Describe a person you know who has healthy habits and a healthy daily routine.",
+      "bullets": [
+        "who this person is",
+        "how you got to know each other",
+        "what he/she does to keep this lifestyle"
+      ],
+      "explain": "and explain how you feel about him/her.",
+      "part3": [
+        "Does the government play an important role in promoting healthy lifestyles in a community?",
+        "Do you think it is important to live in a community where people have healthy lifestyles?",
+        "How can people relieve stress in daily life?",
+        "What effect does stress have on health?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A way/change that helps you save a lot of time",
+      "cue": "Describe a way/change that helps you save a lot of time.",
+      "bullets": [
+        "what it is",
+        "how you implement it",
+        "how difficult it is"
+      ],
+      "explain": "and explain how you feel about the way/change.",
+      "part3": [
+        "What can schools do to help students learn time management?",
+        "Is it necessary for children to learn time management?",
+        "Do people who can manage time well become successful more easily?",
+        "Do you think parents should be responsible for teaching children to save time?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "An occasion when you lost something in public",
+      "cue": "Describe an occasion when you lost something in public.",
+      "bullets": [
+        "what you lost",
+        "when and where you lost it",
+        "what did you do to find it"
+      ],
+      "explain": "and explain how you felt about it.",
+      "part3": [
+        "What do people often feel after losing things?",
+        "What can we do to reduce the possibility of losing things?",
+        "What kinds of people may lose things often?",
+        "Is it effective to offer rewards for finding lost things?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person you only met once recently and want to know more about",
+      "cue": "Describe a person you only met once recently and want to know more about.",
+      "bullets": [
+        "who is he/she",
+        "when you met him/her",
+        "why do you want to know more about him/her"
+      ],
+      "explain": "and explain how you feel about him/her.",
+      "part3": [
+        "What should we not talk about when we meet a person for the first time?",
+        "What can we do to leave a good impression on people we meet for the first time?",
+        "What qualities make true friends?",
+        "Is it important to have the same hobbies and interests when making friends?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A course that impressed you a lot",
+      "cue": "Describe a course that impressed you a lot.",
+      "bullets": [
+        "what the course was about",
+        "where you took the course",
+        "what did you do during the course"
+      ],
+      "explain": "and explain why it impressed you a lot.",
+      "part3": [
+        "What can we learn from history?",
+        "What do people need to remember in their daily lives?",
+        "Can technology help people remember things better? How?",
+        "Which can help people remember things better, words or photos?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A gift you would like to buy for your friend",
+      "cue": "Describe a gift you would like to buy for your friend.",
+      "bullets": [
+        "how you knew your friend",
+        "how long have you known him/her?",
+        "how would you choose a gift for him/her"
+      ],
+      "explain": "and explain why you would choose that gift for him/her.",
+      "part3": [
+        "Are there any unlucky things that people should not buy as gifts in your country?",
+        "What do people usually consider when buying gifts?",
+        "Which do people give on traditional festivals, red envelopes or other kinds of gifts?",
+        "Will people feel happy when receiving an expensive gift?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person whose health and fitness you have helped to improve",
+      "cue": "Describe a person whose health and fitness you have helped to improve.",
+      "bullets": [
+        "who this person was",
+        "why you helped him/her",
+        "how you helped him/her"
+      ],
+      "explain": "and explain whether it was easy or difficult.",
+      "part3": [
+        "What effect does stress have on health?",
+        "Which group pays more attention to health, young people or old people?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "Somewhere near a natural place that you have been to",
+      "cue": "Describe somewhere near a natural place that you have been to.",
+      "bullets": [
+        "where this place is",
+        "who you went there with",
+        "why you went there"
+      ],
+      "explain": "and explain how you feel about the place.",
+      "part3": [
+        "Do you think people who live in natural places are more likely to protect them?",
+        "Do you think it is necessary to include natural spaces in a city?",
+        "Are there any natural attractions that are great to visit?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person who taught you a new skill",
+      "cue": "Describe a person who taught you a new skill.",
+      "bullets": [
+        "who this person was",
+        "what the skill was",
+        "how you learned it"
+      ],
+      "explain": "and explain how you felt about this person.",
+      "part3": [
+        "Why is self-discipline important when learning a new skill?",
+        "What are the differences between learning from a teacher and learning by oneself?",
+        "How do adults learn a new skill?",
+        "How can parents and teachers teach children new skills?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person who learns history and loves history",
+      "cue": "Describe a person who learns history and loves history.",
+      "bullets": [
+        "who this person is",
+        "how he/she learns history",
+        "why he/she loves history"
+      ],
+      "explain": "and explain how you feel about him/her.",
+      "part3": [
+        "Besides big historical events, what else is important when learning history?",
+        "Do you think people should learn ancient history before learning modern history?",
+        "Is it important to learn how people in the past lived their lives?",
+        "How do children learn history before they attend school?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person who is good at making things by hand",
+      "cue": "Describe a person who is good at making things by hand.",
+      "bullets": [
+        "who this person is",
+        "what he/she makes",
+        "what materials or technologies he/she uses"
+      ],
+      "explain": "and explain why you think this person is good at making things by hand.",
+      "part3": [
+        "Does art, like music or theater, have an impact on society?",
+        "Is it good to have creative people in a team?",
+        "What impact can artistic buildings have on society?",
+        "Do children these days still like doing arts and crafts?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A time when someone talked about something you were not interested in but you kept listening",
+      "cue": "Describe a time when someone talked about something you were not interested in but you kept listening.",
+      "bullets": [
+        "who the person was",
+        "what he/she talked about",
+        "why you kept listening"
+      ],
+      "explain": "and explain how you felt about the experience.",
+      "part3": [
+        "How can we tell if a listener is listening carefully?",
+        "What would happen if the listener didn't listen carefully?",
+        "What kind of topics do young people like to talk about today?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person you know who really likes taking photos",
+      "cue": "Describe a person you know who really likes taking photos.",
+      "bullets": [
+        "who the person is",
+        "when and how you got to know him/her",
+        "where he/she takes photos"
+      ],
+      "explain": "and explain how you feel about him/her.",
+      "part3": [
+        "When do people like taking photos?",
+        "What are the downsides of constantly taking photos while traveling?",
+        "Do you think it's ok to take photos everywhere?",
+        "What kind of photos do people often take?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A new skill you learned when you were a child",
+      "cue": "Describe a new skill you learned when you were a child.",
+      "bullets": [
+        "what the skill was",
+        "who taught you this skill",
+        "how you learned it"
+      ],
+      "explain": "and explain how you felt about learning the skill.",
+      "part3": [
+        "Is it important for everyone to have a specialized skill?",
+        "Can a child learn skills from another child?",
+        "Do you think it is easier for children to learn new skills than for adults?",
+        "What are the differences between the way adults learn and the way children learn?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A time when you saved money to buy something special",
+      "cue": "Describe a time when you saved money to buy something special.",
+      "bullets": [
+        "what the special thing was",
+        "why you wanted to buy it",
+        "how you saved money for it"
+      ],
+      "explain": "and explain how you felt after buying it.",
+      "part3": [
+        "Should people spend time on charity, or just money?",
+        "What kind of things do people usually save money for?",
+        "Is it easier to spend money or save money?",
+        "Should parents teach their children to spend money freely or to save money?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A natural place in your city that you enjoy visiting",
+      "cue": "Describe a natural place in your city that you enjoy visiting.",
+      "bullets": [
+        "where it is",
+        "what it is like",
+        "how often you go there",
+        "who you often go there with"
+      ],
+      "explain": "and explain why you enjoy visiting there.",
+      "part3": [
+        "Which is more important, protecting the environment or developing the economy?",
+        "Do you think staying in a natural place would help change people's mood?",
+        "Do you think there should be many natural places in cities?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person you know who is very organized",
+      "cue": "Describe a person you know who is very organized.",
+      "bullets": [
+        "who this person is",
+        "what this person usually does to stay organized",
+        "in what situations you have noticed this quality"
+      ],
+      "explain": "and explain why you think being organized is important to him/her.",
+      "part3": [
+        "Do you think it is important for managers to be well organized?",
+        "Should parents teach their children to be organized?",
+        "What can people do to become more organized?",
+        "Are organized people more likely to be successful at work or in their studies?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A time you watched a famous person being interviewed",
+      "cue": "Describe a time you watched a famous person being interviewed.",
+      "bullets": [
+        "who the famous person was",
+        "what the interview was about",
+        "when and where you watched the interview"
+      ],
+      "explain": "and explain how you felt about the interview.",
+      "part3": [
+        "What should people wear to a job interview?",
+        "Why do we need to attend interviews when applying for jobs?",
+        "What should people do to prepare for a job interview?",
+        "What can we do to get a job interview?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A happy person you know",
+      "cue": "Describe a happy person you know.",
+      "bullets": [
+        "who this person is",
+        "what he/she is like",
+        "how he/she shows happiness"
+      ],
+      "explain": "and explain why you think he/she is a happy person.",
+      "part3": [
+        "Do you think doing a job that you like is more important than other things?",
+        "What would make a student happy at school?",
+        "When do you think people are happiest?",
+        "How can the arts spread positive emotions in society?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A time when you changed an important decision of yours",
+      "cue": "Describe a time when you changed an important decision of yours.",
+      "bullets": [
+        "when you changed the decision",
+        "what the original decision was",
+        "why you changed it"
+      ],
+      "explain": "and explain how you felt about the experience.",
+      "part3": [
+        "When do most children begin to make their own decisions?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A famous person in your local area",
+      "cue": "Describe a famous person in your local area.",
+      "bullets": [
+        "who this person is",
+        "what he/she has done",
+        "why he/she is popular"
+      ],
+      "explain": "and explain how you feel about this person.",
+      "part3": [
+        "Why are some students popular?",
+        "Is it always good to be a popular student at school?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A time you made an important decision and were happy with the result",
+      "cue": "Describe a time you made an important decision and were happy with the result.",
+      "bullets": [
+        "what the decision was",
+        "why you made the decision",
+        "how easy it was for you to make the decision"
+      ],
+      "explain": "and explain why you were happy with the result.",
+      "part3": [
+        "Which is better, to make a decision quickly or slowly?",
+        "Do you think most of people's decisions are made in their 20s?",
+        "What if people in a group have different opinions on a decision?",
+        "What little decisions do people make every day?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A person you know who did something difficult and was successful",
+      "cue": "Describe a person you know who did something difficult and was successful.",
+      "bullets": [
+        "who this person is",
+        "what difficult thing this person did",
+        "why this person was successful"
+      ],
+      "explain": "and explain how you feel about this person.",
+      "part3": [
+        "In which sectors are companies more likely to succeed in your country?",
+        "Is it easy to start up a company?",
+        "Other than making money, what is more important for a company?",
+        "Does money equal success?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A popular person",
+      "cue": "Describe a popular person.",
+      "bullets": [
+        "who this person is",
+        "what kind of person he or she is",
+        "when you see him/her normally"
+      ],
+      "explain": "and explain why you think this person is popular.",
+      "part3": [
+        "Why do people want to be popular?",
+        "Is it easier to become popular nowadays?",
+        "What are the qualities of being a good teacher?",
+        "Do you think good teachers are always popular among students?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A city that you have been to and would like to visit again",
+      "cue": "Describe a city that you have been to and would like to visit again.",
+      "bullets": [
+        "when you visited it",
+        "what you did there",
+        "what it was like"
+      ],
+      "explain": "and explain why you would like to visit it again.",
+      "part3": [
+        "What should the government do to improve citizens' safety?",
+        "Are there any changes in your city?",
+        "Do you think people in the countryside are friendlier than people in the city?",
+        "Do you think it is possible that all of the population move to cities?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A time when you received good service in a shop/store",
+      "cue": "Describe a time when you received good service in a shop/store.",
+      "bullets": [
+        "where the shop is",
+        "when you went to the shop",
+        "what service you received from the staff"
+      ],
+      "explain": "and explain how you felt about the service.",
+      "part3": [
+        "Can consumption drive economic growth?",
+        "What are the advantages and disadvantages of online shopping?",
+        "What are the differences between online shopping and in-store shopping?",
+        "Why do some people not like shopping in small shops?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A crowded place you went to",
+      "cue": "Describe a crowded place you went to.",
+      "bullets": [
+        "where it was",
+        "when you went there",
+        "who you went there with",
+        "what you did there"
+      ],
+      "explain": "and explain how you felt about it.",
+      "part3": [
+        "Do you think it is a good trend to have more big cities?",
+        "Do you think there are some people who enjoy crowded places?",
+        "Why do people go to crowded places?",
+        "Will people use bikes more or less in cities in the future?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    },
+    {
+      "topic": "A successful sportsperson you admire",
+      "cue": "Describe a successful sportsperson you admire.",
+      "bullets": [
+        "who he/she is",
+        "what you know about him/her",
+        "what he/she is like in real life",
+        "what achievement he/she has made"
+      ],
+      "explain": "and explain why you admire him/her.",
+      "part3": [
+        "Should students have physical education and do sports at school?",
+        "What qualities should an athlete have?",
+        "Is talent important in sports?",
+        "Is it easy to identify children's talents?"
+      ],
+      "source": "Makkar IELTS Speaking Sep–Dec 2026"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- 1. Question -->
+<nav class="part-tabs" id="part-tabs" aria-label="Выбор части экзамена">
+  <button type="button" class="tab active" data-part="">Все</button>
+  <button type="button" class="tab" data-part="1">Part 1</button>
+  <button type="button" class="tab" data-part="2">Part 2</button>
+  <button type="button" class="tab" data-part="3">Part 3</button>
+</nav>
+
+<section class="card" id="question-block">
+  <div class="card-head">
+    <span class="badge" id="question-part">Part {{ question.part }}</span>
+    <button class="btn btn-link" id="next-question" type="button">Другой вопрос</button>
+  </div>
+  <p class="topic" id="question-topic">{{ question.topic }}</p>
+  <p class="question" id="question-text">{{ question.text }}</p>
+  <div class="cue {% if not question.bullets %}hidden{% endif %}" id="cue">
+    <p>You should say:</p>
+    <ul id="cue-bullets">
+      {% for b in question.bullets %}<li>{{ b }}</li>{% endfor %}
+    </ul>
+    <p id="cue-explain">{{ question.explain }}</p>
+  </div>
+</section>
+
+<!-- 2. Recording -->
+<section class="card record" id="record-block">
+  <button class="btn-record" id="record-btn" type="button" aria-pressed="false">
+    <span class="dot"></span>
+  </button>
+  <p class="record-status" id="record-status">Нажмите, чтобы начать запись</p>
+  <p class="timer" id="timer">00:00</p>
+  <audio class="playback hidden" id="playback" controls></audio>
+</section>
+
+<!-- 3. Result -->
+<section class="card result hidden" id="result-block" aria-live="polite">
+  <h2>Результат</h2>
+  <div class="band">
+    <span class="band-label">Overall band</span>
+    <span class="band-value" id="band-value">–</span>
+  </div>
+  <ul class="criteria" id="criteria"></ul>
+  <h3>Ваш ответ</h3>
+  <p class="transcript" id="transcript"></p>
+  <h3>Советы</h3>
+  <ul class="feedback" id="feedback"></ul>
+</section>
+
+<!-- 4. Sign up -->
+<section class="card" id="signup-block">
+  <h2>Записаться</h2>
+  <p class="muted">Оставьте контакт, и мы напишем вам о занятиях и полном доступе.</p>
+  <form id="signup-form" novalidate>
+    <label for="signup-name">Имя</label>
+    <input id="signup-name" name="name" type="text" autocomplete="name" maxlength="100" required>
+    <label for="signup-contact">Телефон, Telegram или email</label>
+    <input id="signup-contact" name="contact" type="text" maxlength="100"
+           placeholder="+7 700 123 45 67, @username или mail@example.com" required>
+    <button class="btn btn-primary" type="submit">Записаться</button>
+    <p class="form-msg" id="signup-msg" role="status"></p>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/app.js') }}"></script>
+{% endblock %}
