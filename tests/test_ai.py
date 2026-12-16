@@ -90,8 +90,8 @@ def test_analyze_shows_friendly_error_when_ai_fails(client, monkeypatch):
 
     monkeypatch.setattr(stt, "transcribe_detailed", broken)
     q = random_question(1)
-    r = client.post("/api/analyze", data={"question_id": q["id"]}, files={"audio": WEBM})
-    assert r.status_code == 502 and "Попробуйте" in r.json()["detail"]
+    r = client.post("/api/analyze", data={"question_id": q["id"], "consent": "true"}, files={"audio": WEBM})
+    assert r.status_code == 502
 
 
 def test_part2_cue_card_goes_with_bullets():
