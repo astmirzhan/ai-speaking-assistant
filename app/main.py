@@ -6,11 +6,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.db import Base, engine, get_db
-from app.models import Signup
-from app.questions import random_question
+from app.models import Attempt, Signup
+from app.questions import find_question, random_question
 from app.schemas import SignupIn
+from app.services import scoring, stt
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -40,32 +42,42 @@ def get_question(part: int | None = Query(None, ge=1, le=3)):
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB, ~2 min of audio is far less
 
+# Chrome/Android record audio/webm, Safari/iPhone record audio/mp4, Firefox may use audio/ogg.
+ALLOWED_AUDIO_TYPES = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-wav"}
+
+
+def save_attempt(db: Session, question_id: str, question: str, transcript: str, result: dict) -> None:
+    db.add(Attempt(question_id=question_id, question=question, transcript=transcript, score_json=result))
+    db.commit()
+
 
 @app.post("/api/analyze")
-async def analyze(audio: UploadFile = File(...), question: str = Form("")):
-    """Receives the recorded answer. Review is still MOCK.
-    Later: audio -> STT -> LLM -> real review."""
-    data = await audio.read()
+async def analyze(
+    audio: UploadFile = File(...),
+    question_id: str = Form(..., max_length=20),
+    db: Session = Depends(get_db),
+):
+    """Recorded answer -> speech-to-text -> IELTS scoring. The attempt is saved to the database."""
+    question = find_question(question_id)
+    if question is None:
+        raise HTTPException(404, "Unknown question")
+
+    content_type = (audio.content_type or "").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(415, "Unsupported audio format")
+
+    data = await audio.read(MAX_AUDIO_BYTES + 1)
     if not data:
         raise HTTPException(400, "Empty audio")
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio too large")
 
-    return {
-        "audio": {"filename": audio.filename, "content_type": audio.content_type, "bytes": len(data)},
-        "transcript": "Well, I'm a student at the university. I study computer science and I really enjoy it...",
-        "band": 6.5,
-        "criteria": {
-            "Fluency & Coherence": 6.5,
-            "Lexical Resource": 6.0,
-            "Grammatical Range & Accuracy": 6.5,
-            "Pronunciation": 7.0,
-        },
-        "feedback": [
-            "Good, natural start. Try to extend answers with a reason or example.",
-            "Use more topic-specific vocabulary instead of 'really' and 'very'.",
-        ],
-    }
+    transcript = await stt.transcribe(data, content_type)
+    result = await scoring.score(question["text"], transcript)
+    # The session is synchronous: run it in a thread so the event loop is not blocked.
+    await run_in_threadpool(save_attempt, db, question_id, question["text"], transcript, result)
+
+    return {"question_id": question_id, "transcript": transcript, **result}
 
 
 @app.post("/api/signup", status_code=201)

@@ -4,8 +4,13 @@ Every question is returned as a flat dict:
     {"id", "part", "topic", "text", "bullets", "explain", "source"}
 `bullets` and `explain` are filled only for Part 2 cue cards.
 Part 3 questions belong to the Part 2 topic they follow.
+
+Ids are built from the question content (part + topic + text), so adding, removing or
+reordering questions does not change the ids of the others. Editing a question's text
+gives it a new id, which is fine: old attempts keep the original text.
 """
 
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -13,27 +18,46 @@ from pathlib import Path
 DATA_FILE = Path(__file__).resolve().parent / "data" / "questions.json"
 
 
+def make_id(part: int, topic: str, text: str) -> str:
+    digest = hashlib.sha1(f"{part}|{topic}|{text}".encode("utf-8")).hexdigest()[:10]
+    return f"p{part}-{digest}"
+
+
+def _question(part: int, topic: str, text: str, source: str, bullets=None, explain: str = "") -> dict:
+    return {
+        "id": make_id(part, topic, text),
+        "part": part,
+        "topic": topic,
+        "text": text,
+        "bullets": bullets or [],
+        "explain": explain,
+        "source": source,
+    }
+
+
 def _load() -> list[dict]:
     data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     questions = []
 
-    for t_i, topic in enumerate(data["part1"]):
-        for q_i, text in enumerate(topic["questions"]):
-            questions.append({"id": f"p1-{t_i}-{q_i}", "part": 1, "topic": topic["topic"],
-                              "text": text, "bullets": [], "explain": "", "source": topic.get("source", "")})
+    for topic in data["part1"]:
+        for text in topic["questions"]:
+            questions.append(_question(1, topic["topic"], text, topic.get("source", "")))
 
-    for c_i, card in enumerate(data["part2"]):
-        questions.append({"id": f"p2-{c_i}", "part": 2, "topic": card["topic"],
-                          "text": card["cue"], "bullets": card["bullets"], "explain": card["explain"],
-                          "source": card.get("source", "")})
-        for q_i, text in enumerate(card["part3"]):
-            questions.append({"id": f"p3-{c_i}-{q_i}", "part": 3, "topic": card["topic"],
-                              "text": text, "bullets": [], "explain": "", "source": card.get("source", "")})
+    for card in data["part2"]:
+        source = card.get("source", "")
+        questions.append(_question(2, card["topic"], card["cue"], source, card["bullets"], card["explain"]))
+        for text in card["part3"]:
+            questions.append(_question(3, card["topic"], text, source))
 
     return questions
 
 
 QUESTIONS = _load()
+QUESTIONS_BY_ID = {q["id"]: q for q in QUESTIONS}
+
+
+def find_question(question_id: str) -> dict | None:
+    return QUESTIONS_BY_ID.get(question_id)
 
 
 def random_question(part: int | None = None) -> dict:
