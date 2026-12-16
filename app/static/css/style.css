@@ -88,6 +88,12 @@ a { color: inherit; }
 .cue p { margin: 0 0 6px; }
 .cue ul { margin: 0; padding-left: 22px; }
 .cue li { margin: 2px 0; }
+.part2-notes-wrap { width: 100%; margin-top: 18px; }
+.part2-notes-wrap label { display: block; margin-bottom: 6px; color: var(--green); font-size: 14px; font-weight: 700; }
+.part2-notes-wrap label span { color: var(--muted); font-weight: 400; }
+.part2-notes-wrap textarea { display: block; width: 100%; min-height: 76px; padding: 10px 12px; resize: vertical; border: 1px solid rgba(11,53,39,.28); border-radius: 10px; color: var(--green); background: var(--white); font: inherit; font-size: 15px; line-height: 1.4; }
+.part2-notes-wrap textarea::placeholder { color: #62746a; }
+.part2-notes-wrap textarea:focus-visible { outline: 3px solid var(--light-apricot); outline-offset: 2px; border-color: var(--emerald); }
 #next-question { margin-top: 26px; }
 .practice-controls { padding: 32px 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .record-consent { width: 100%; margin-bottom: 20px; text-align: left; }

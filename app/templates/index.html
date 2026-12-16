@@ -78,6 +78,10 @@
               <ul id="cue-bullets">{% for b in question.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
               <p id="cue-explain">{{ question.explain }}</p>
             </div>
+            <div class="part2-notes-wrap hidden" id="part2-notes-wrap">
+              <label for="part2-notes">Заметки для ответа <span>(необязательно)</span></label>
+              <textarea id="part2-notes" rows="3" maxlength="1000" placeholder="Ключевые слова и идеи"></textarea>
+            </div>
             <button class="button button-outline" id="next-question" type="button">Другой билет <span aria-hidden="true">↻</span></button>
           </div>
           <div class="practice-controls" id="record-block">

@@ -76,6 +76,7 @@ function renderSessionQuestion() {
   }
   document.getElementById("cue-explain").textContent = question.explain || "";
   cue.classList.toggle("hidden", !question.bullets?.length);
+  document.getElementById("part2-notes-wrap").classList.toggle("hidden", question.part !== 2);
   document.getElementById("next-question").classList.add("hidden");
   timerEl.textContent = "00:00";
   recordBtn.disabled = false;
@@ -104,6 +105,7 @@ async function startSession(mode, part = null) {
     sessionQuestions = data.questions;
     sessionIndex = 0;
     sessionAnswers = [];
+    document.getElementById("part2-notes").value = "";
     document.getElementById("session-report").classList.add("hidden");
     document.getElementById("parts").classList.add("hidden");
     practiceSection.classList.remove("hidden");
