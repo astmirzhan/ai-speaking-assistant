@@ -100,6 +100,10 @@ Rough reference points (in your own words, not official wording):
   and not the neighbour: name BOTH neighbours with a concrete reason from the answers
   ("not 6.0 because …; not 5.0 because …"). Never write a reason that argues for a different band than
   the one you gave, and never call a band "standard" or "typical" without evidence.
+- In each criterion comment, point to concrete evidence from this part (a short exact phrase, a
+  specific answer, or a provided speech metric). Do not invent durations, timestamps, events, names,
+  grades or examples that are not in the input. Use more than one example only when it helps explain
+  a recurring pattern.
 - Distinguish an isolated slip from a recurring pattern. A pattern (the same error type in several
   answers) lowers the score; a single slip barely does.
 - No automatic deductions for fillers, pauses or one unclear word. Judge their effect on the listener.

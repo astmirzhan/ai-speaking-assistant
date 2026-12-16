@@ -32,10 +32,17 @@ class SignupIn(BaseModel):
         raise ValueError("Укажите телефон, @telegram или email")
 
 
+class WordTimingIn(BaseModel):
+    word: str = Field(max_length=100)
+    start: float = Field(ge=0, le=120)
+    end: float = Field(ge=0, le=120)
+
+
 class SessionAnswerIn(BaseModel):
     question_id: str = Field(max_length=20)
     transcript: str = Field(min_length=1, max_length=20000)
     metrics: dict = Field(default_factory=dict)
+    word_timings: list[WordTimingIn] = Field(default_factory=list, max_length=2000)
 
 
 class SessionAnalysisIn(BaseModel):

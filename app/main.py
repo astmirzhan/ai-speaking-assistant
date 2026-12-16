@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
+import re
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
@@ -88,6 +89,32 @@ def question_prompt(question: dict) -> str:
     return question["text"]
 
 
+def correction_timestamp(quote: str, word_timings: list) -> str | None:
+    """Find the quoted transcript words in STT timings and format their audio position."""
+    def tokens(value: str) -> list[str]:
+        return re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)?", (value or "").lower())
+
+    target = tokens(quote)
+    timed_words = [item.model_dump() if hasattr(item, "model_dump") else item for item in word_timings]
+    spoken = [tokens(item.get("word", "")) for item in timed_words]
+    spoken = [parts[0] if parts else "" for parts in spoken]
+    if not target or len(target) > len(spoken):
+        return None
+    for start in range(len(spoken) - len(target) + 1):
+        if spoken[start:start + len(target)] != target:
+            continue
+        first = timed_words[start].get("start")
+        last = timed_words[start + len(target) - 1].get("end")
+        if first is None or last is None:
+            return None
+        def fmt(seconds: float) -> str:
+            seconds = max(0, int(float(seconds)))
+            return f"{seconds // 60:02d}:{seconds % 60:02d}"
+        left, right = fmt(first), fmt(last)
+        return left if left == right else f"{left}–{right}"
+    return None
+
+
 @app.post("/api/session/transcribe")
 async def transcribe_session_answer(
     audio: UploadFile = File(...),
@@ -110,7 +137,7 @@ async def transcribe_session_answer(
     if not transcript:
         raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
     return {"question_id": question_id, "transcript": transcript,
-            "metrics": stt.speech_metrics(recognized)}
+            "metrics": stt.speech_metrics(recognized), "word_timings": recognized["words"]}
 
 
 @app.post("/api/session/analyze")
@@ -148,6 +175,12 @@ async def analyze_session(payload: SessionAnalysisIn, db: Session = Depends(get_
                 part=part_number,
                 metrics=[answers[i].metrics for i in indexes],
             )
+            for correction in result["details"].get("corrections", []):
+                local_index = correction.get("question", 0) - 1
+                if 0 <= local_index < len(indexes):
+                    correction["timestamp"] = correction_timestamp(
+                        correction.get("original", ""), answers[indexes[local_index]].word_timings
+                    )
             part_reviews.append({"part": part_number, **result})
     except scoring.ScoringError as e:
         logger.warning("session scoring failed: %s", e)
@@ -176,12 +209,14 @@ async def analyze_session(payload: SessionAnalysisIn, db: Session = Depends(get_
     feedback = list(dict.fromkeys(
         f"Part {item['part']}: {tip}" for item in part_reviews for tip in item["feedback"]
     ))[:8]
+    mean_score = sum(criteria.values()) / len(CRITERIA)
     await run_in_threadpool(save_attempts, db, rows)
     return {
         "mode": payload.mode,
         "part": payload.part,
         "answer_count": len(scored_answers),
         "band": overall_band(criteria),
+        "mean_score": mean_score,
         "criteria": criteria,
         "feedback": feedback,
         "answers": scored_answers,

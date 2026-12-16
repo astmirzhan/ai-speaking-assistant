@@ -68,6 +68,7 @@ tests/               # pytest, uses a temporary SQLite file
 - Gemini receives each recording for transcription. The temporary uploaded audio file is deleted after transcription.
 - The full selected part is reviewed together (one request per part); a full test receives one review for each of its three parts. Invalid JSON is retried, then the configured fallback model is used.
 - Word timings and speech metrics support fluency feedback. Pronunciation is explicitly marked as a less reliable estimate because the prompt model does not assess the recording directly.
+- The report includes a criterion scorecard with adjacent band boundaries and evidence. A corrections table shows the quoted phrase, minimal correction, plain-language explanation, speaking cue, and audio timestamp when the quote matches word timings.
 - After the selected session is complete, transcripts, questions and the part review are saved to `attempts`.
 
 ## Microphone notes
