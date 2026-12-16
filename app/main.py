@@ -10,8 +10,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.db import Base, engine, get_db
 from app.models import Attempt, Signup
-from app.questions import find_question, random_question
-from app.schemas import SignupIn
+from app.questions import find_question, random_question, session_questions
+from app.schemas import SessionAnalysisIn, SignupIn
 from app.services import scoring, stt
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -40,6 +40,16 @@ def get_question(part: int | None = Query(None, ge=1, le=3)):
     return random_question(part)
 
 
+@app.get("/api/session/questions")
+def get_session_questions(mode: str = Query(..., pattern="^(part|full)$"), part: int | None = Query(None, ge=1, le=3)):
+    """Return the question sequence for one selected part or a full Speaking test."""
+    if mode == "full" and part is not None:
+        raise HTTPException(422, "A full test does not accept a part parameter")
+    if mode == "part" and part is None:
+        raise HTTPException(422, "Select Part 1, 2 or 3")
+    return {"mode": mode, "part": part, "questions": session_questions(part if mode == "part" else None)}
+
+
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB, ~2 min of audio is far less
 
 # Chrome/Android record audio/webm, Safari/iPhone record audio/mp4, Firefox may use audio/ogg.
@@ -51,13 +61,112 @@ def save_attempt(db: Session, question_id: str, question: str, transcript: str, 
     db.commit()
 
 
+def save_attempts(db: Session, rows: list[Attempt]) -> None:
+    db.add_all(rows)
+    db.commit()
+
+
+async def read_audio(audio: UploadFile) -> tuple[bytes, str]:
+    content_type = (audio.content_type or "").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(415, "Unsupported audio format")
+    data = await audio.read(MAX_AUDIO_BYTES + 1)
+    if not data:
+        raise HTTPException(400, "Empty audio")
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Audio too large")
+    return data, content_type
+
+
+@app.post("/api/session/transcribe")
+async def transcribe_session_answer(
+    audio: UploadFile = File(...),
+    question_id: str = Form(..., max_length=20),
+    consent: bool = Form(...),
+):
+    """Transcribe one answer without scoring or saving it before the session is complete."""
+    if not consent:
+        raise HTTPException(400, "Recording consent is required")
+    question = find_question(question_id)
+    if question is None:
+        raise HTTPException(404, "Unknown question")
+    data, content_type = await read_audio(audio)
+    transcript = await stt.transcribe(data, content_type)
+    return {"question_id": question_id, "transcript": transcript}
+
+
+@app.post("/api/session/analyze")
+async def analyze_session(payload: SessionAnalysisIn, db: Session = Depends(get_db)):
+    """Score and persist answers only after a complete one-part or full-test session."""
+    answers = payload.answers
+    if payload.mode == "full" and payload.part is not None:
+        raise HTTPException(422, "A full test does not accept a part parameter")
+    if payload.mode == "part" and payload.part not in (1, 2, 3):
+        raise HTTPException(422, "Select Part 1, 2 or 3")
+    expected_count = 9 if payload.mode == "full" else (1 if payload.part == 2 else 4)
+    if len(answers) != expected_count:
+        raise HTTPException(422, f"This session needs {expected_count} completed answers")
+    if len({answer.question_id for answer in answers}) != len(answers):
+        raise HTTPException(422, "Each session question must be answered once")
+    questions = [find_question(answer.question_id) for answer in answers]
+    if any(question is None for question in questions):
+        raise HTTPException(404, "Unknown question in session")
+    if any(not answer.transcript.strip() for answer in answers):
+        raise HTTPException(422, "Every answer must contain a transcript")
+
+    actual_parts = [question["part"] for question in questions]
+    expected_parts = [1, 1, 1, 1, 2, 3, 3, 3, 3] if payload.mode == "full" else [payload.part] * expected_count
+    if actual_parts != expected_parts:
+        raise HTTPException(422, "Answers do not match the selected session")
+
+    scored_answers = []
+    rows = []
+    for answer, question in zip(answers, questions):
+        review = await scoring.score(question["text"], answer.transcript.strip())
+        scored_answers.append({
+            "question_id": answer.question_id,
+            "part": question["part"],
+            "question": question["text"],
+            "transcript": answer.transcript.strip(),
+            **review,
+        })
+        rows.append(Attempt(
+            question_id=answer.question_id,
+            question=question["text"],
+            transcript=answer.transcript.strip(),
+            score_json=review,
+        ))
+
+    from app.services.scoring import CRITERIA, overall_band
+
+    criteria = {
+        name: round(sum(item["criteria"][name] for item in scored_answers) / len(scored_answers) * 2) / 2
+        for name in CRITERIA
+    }
+    feedback = list(dict.fromkeys(tip for item in scored_answers for tip in item["feedback"]))[:4]
+    await run_in_threadpool(save_attempts, db, rows)
+    return {
+        "mode": payload.mode,
+        "part": payload.part,
+        "answer_count": len(scored_answers),
+        "band": overall_band(criteria),
+        "criteria": criteria,
+        "feedback": feedback,
+        "answers": scored_answers,
+    }
+
+
 @app.post("/api/analyze")
 async def analyze(
     audio: UploadFile = File(...),
     question_id: str = Form(..., max_length=20),
+    consent: bool = Form(...),
     db: Session = Depends(get_db),
 ):
     """Recorded answer -> speech-to-text -> IELTS scoring. The attempt is saved to the database."""
+    if not consent:
+        raise HTTPException(400, "Recording consent is required")
+
     question = find_question(question_id)
     if question is None:
         raise HTTPException(404, "Unknown question")

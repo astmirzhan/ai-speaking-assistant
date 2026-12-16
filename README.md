@@ -30,7 +30,7 @@ pytest
 
 ```
 app/
-  main.py            # routes: /, /api/question, /api/analyze, /api/signup, /health
+  main.py            # routes: /, /api/question, /api/session/*, /api/analyze, /api/signup, /health
   db.py              # SQLAlchemy engine (SQLite locally, PostgreSQL via DATABASE_URL)
   models.py          # tables: signups, attempts (question, transcript, scores)
   schemas.py         # sign-up validation (name, phone / @telegram / email)
@@ -52,8 +52,10 @@ tests/               # pytest, uses a temporary SQLite file
 
 - [x] Page skeleton: question, record button, result block (mock data)
 - [x] Voice recording in browser (MediaRecorder: webm in Chrome, mp4 in Safari)
-- [x] Part 1–3 questions (122 / 46 cue cards / 158), filter by Part.
+- [x] Part 1–3 questions (122 / 46 cue cards / 158), grouped into exam sessions.
       Each entry has `source`: `NEXCEL team` (written by us) or `Makkar IELTS Speaking Sep–Dec 2026` (short prompts taken from a paid book; check licensing before public launch).
+- [x] Practice one part (4 related questions for Part 1 or 3, one cue card for Part 2) or take a full Speaking test (4 + 1 + 4 questions).
+- [x] Answers are transcribed during the session, but not scored or saved to `attempts` until all questions in the selected session are complete. The final report averages the four criteria across that session's answers.
 - [ ] Real answer review (STT + LLM)
 - [x] Sign-up form (name, contact) saved to DB
 

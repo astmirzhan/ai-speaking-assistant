@@ -1,70 +1,216 @@
 {% extends "base.html" %}
 
 {% block content %}
-<!-- 1. Question -->
-<nav class="part-tabs" id="part-tabs" aria-label="Выбор части экзамена">
-  <button type="button" class="tab active" data-part="">Все</button>
-  <button type="button" class="tab" data-part="1">Part 1</button>
-  <button type="button" class="tab" data-part="2">Part 2</button>
-  <button type="button" class="tab" data-part="3">Part 3</button>
-</nav>
+<header class="hero-shell">
+  <div class="container">
+    <nav class="site-nav" aria-label="Основная навигация">
+      <a href="#top" class="logo">IELTS Speaking <span>AI</span></a>
+      <div class="nav-links">
+        <a href="#how">Как это работает</a>
+        <a href="#score">Оценка</a>
+        <a href="#faq">Вопросы</a>
+      </div>
+      <a class="button button-apricot nav-cta" href="#signup">Начать</a>
+    </nav>
 
-<section class="card" id="question-block" data-question-id="{{ question.id }}">
-  <div class="card-head">
-    <span class="badge" id="question-part">Part {{ question.part }}</span>
-    <button class="btn btn-link" id="next-question" type="button">Другой вопрос</button>
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow">Тренажёр устной части IELTS</p>
+        <h1>Тяни билет<br>и говори</h1>
+        <p class="hero-lead">Ответь голосом и получи оценку band по 4 критериям</p>
+        <a class="button button-apricot" href="#parts">Вытянуть билет <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="ticket-stack" aria-label="Пример экзаменационного билета Part 2">
+        <div class="stack-ticket stack-back"></div>
+        <div class="stack-ticket stack-middle"></div>
+        <article class="stack-ticket stack-front ticket ticket-notched">
+          <div class="ticket-topline"><span>IELTS SPEAKING</span><span class="serial">№ 0017-KZ</span></div>
+          <p class="ticket-label">Билет</p>
+          <strong class="ticket-number">№ 17</strong>
+          <p class="ticket-topic">Part 2, человек</p>
+          <div class="ticket-tear"></div>
+          <div class="ticket-meta"><span>1 минута<br>на подготовку</span><span>2 минуты<br>на ответ</span></div>
+        </article>
+      </div>
+      <span class="hero-note">Выбери вопрос и потренируйся в своём темпе</span>
+    </section>
   </div>
-  <p class="topic" id="question-topic">{{ question.topic }}</p>
-  <p class="question" id="question-text">{{ question.text }}</p>
-  <div class="cue {% if not question.bullets %}hidden{% endif %}" id="cue">
-    <p>You should say:</p>
-    <ul id="cue-bullets">
-      {% for b in question.bullets %}<li>{{ b }}</li>{% endfor %}
-    </ul>
-    <p id="cue-explain">{{ question.explain }}</p>
-  </div>
-</section>
+</header>
 
-<!-- 2. Recording -->
-<section class="card record" id="record-block">
-  <button class="btn-record" id="record-btn" type="button" aria-pressed="false">
-    <span class="dot"></span>
-  </button>
-  <p class="record-status" id="record-status">Нажмите, чтобы начать запись</p>
-  <p class="timer" id="timer">00:00</p>
-  <audio class="playback hidden" id="playback" controls></audio>
-</section>
+<main>
+  <section class="section section-pale" id="how">
+    <div class="container">
+      <div class="section-heading">
+        <p class="eyebrow eyebrow-dark">Три простых шага</p>
+        <h2>Как это работает</h2>
+      </div>
+      <div class="steps-ticket ticket ticket-notched">
+        <article class="step">
+          <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M10 12h26v24H10zM16 18h14M16 24h9"/><path d="m5 20 5 4-5 4M43 20l-5 4 5 4"/></svg></div>
+          <h3>Вытяни билет</h3><p>Выбери часть экзамена и получи вопрос</p>
+        </article>
+        <article class="step">
+          <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M5 25h5l4-10 7 20 7-25 7 25 5-15 4 5h4"/></svg></div>
+          <h3>Ответь голосом</h3><p>Говори в микрофон, как на экзамене</p>
+        </article>
+        <article class="step">
+          <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="m16 24 5 5 11-12"/></svg></div>
+          <h3>Узнай свой band</h3><p>AI оценит ответ и подскажет, что улучшить</p>
+        </article>
+      </div>
+    </div>
+  </section>
 
-<!-- 3. Result -->
-<section class="card result hidden" id="result-block" aria-live="polite">
-  <h2>Результат</h2>
-  <div class="band">
-    <span class="band-label">Overall band</span>
-    <span class="band-value" id="band-value">–</span>
-  </div>
-  <ul class="criteria" id="criteria"></ul>
-  <h3>Ваш ответ</h3>
-  <p class="transcript" id="transcript"></p>
-  <h3>Советы</h3>
-  <ul class="feedback" id="feedback"></ul>
-</section>
+  <section class="section section-white hidden" id="practice">
+    <div class="container">
+      <div class="session-heading">
+        <div><p class="eyebrow eyebrow-dark" id="session-step">Твоя тренировка</p><h2 id="session-progress">Part 1 · вопрос 1 из 4</h2></div>
+        <button class="button button-outline" id="exit-session" type="button">Выйти из тренировки</button>
+      </div>
+      <div class="practice-wrap">
+        <article class="practice-ticket ticket ticket-notched" id="question-block" data-question-id="{{ question.id }}">
+          <div class="practice-question">
+            <div class="ticket-topline"><span class="practice-ticket-label">Билет № 17</span><span class="serial" id="question-part">Part {{ question.part }}</span></div>
+            <p class="topic" id="question-topic">{{ question.topic }}</p>
+            <h3 class="question" id="question-text">{{ question.text }}</h3>
+            <div class="cue {% if not question.bullets %}hidden{% endif %}" id="cue">
+              <p>You should say:</p>
+              <ul id="cue-bullets">{% for b in question.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+              <p id="cue-explain">{{ question.explain }}</p>
+            </div>
+            <button class="button button-outline" id="next-question" type="button">Другой билет <span aria-hidden="true">↻</span></button>
+          </div>
+          <div class="practice-controls" id="record-block">
+            <div class="record-consent">
+              <label class="consent-choice" for="record-consent">
+                <input id="record-consent" name="record-consent" type="checkbox" aria-describedby="record-consent-details">
+                <span>Я согласен(а) отправить свою запись на сервер для обработки ответа.</span>
+              </label>
+              <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер после остановки. Реальные сервисы распознавания и AI пока не подключены, поэтому ответ и оценка тестовые. Аудиофайл не сохраняется в базе. Текст ответа, вопрос и результат разбора сохраняются в базе проекта. Записывайте только свой голос.</p>
+              <p class="consent-error hidden" id="record-consent-error" role="alert">Чтобы начать запись, подтвердите согласие.</p>
+            </div>
+            <p class="timer" id="timer">00:00</p>
+            <button class="btn-record" id="record-btn" type="button" aria-label="Начать запись" aria-pressed="false"><span class="dot"></span></button>
+            <p class="record-status" id="record-status">Нажмите, чтобы начать запись</p>
+            <audio class="playback hidden" id="playback" controls aria-label="Прослушать запись"></audio>
+            <button class="button button-apricot next-answer hidden" id="next-answer" type="button">Следующий вопрос</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
 
-<!-- 4. Sign up -->
-<section class="card" id="signup-block">
-  <h2>Записаться</h2>
-  <p class="muted">Оставьте контакт, и мы напишем вам о занятиях и полном доступе.</p>
-  <form id="signup-form" novalidate>
-    <label for="signup-name">Имя</label>
-    <input id="signup-name" name="name" type="text" autocomplete="name" maxlength="100" required>
-    <label for="signup-contact">Телефон, Telegram или email</label>
-    <input id="signup-contact" name="contact" type="text" maxlength="100"
-           placeholder="+7 700 123 45 67, @username или mail@example.com" required>
-    <button class="btn btn-primary" type="submit">Записаться</button>
-    <p class="form-msg" id="signup-msg" role="status"></p>
-  </form>
-</section>
+  <section class="section section-pale hidden" id="session-report" aria-live="polite">
+    <div class="container">
+      <div class="section-heading"><p class="eyebrow eyebrow-dark" id="report-eyebrow">Тренировка завершена</p><h2 id="report-title">Твой отчёт</h2></div>
+      <div class="session-report-layout">
+        <article class="score-ticket ticket ticket-notched">
+          <div class="ticket-topline"><span id="report-mode-label">РЕЗУЛЬТАТ РАЗБОРА</span><span class="serial" id="report-answer-count"></span></div>
+          <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">Оценка AI, ориентир</p></div><strong class="score-stamp" id="session-band">–</strong></div>
+          <div class="ticket-tear"></div>
+          <ul class="criteria" id="session-criteria"></ul>
+          <p class="score-disclaimer">Оценку ставит AI. Это ориентир, а не официальный результат IELTS.</p>
+        </article>
+        <div class="session-feedback"><h3>Советы</h3><ul id="session-feedback"></ul></div>
+      </div>
+      <div class="answer-review"><h3>Ответы тренировки</h3><div id="session-answers"></div></div>
+      <a class="button button-apricot" href="#parts" id="new-session">Выбрать формат тренировки</a>
+    </div>
+  </section>
+
+  <section class="section section-pale" id="score">
+    <div class="container">
+      <div class="section-heading">
+        <p class="eyebrow eyebrow-dark">Понятная обратная связь</p>
+        <h2>Оценка по 4 критериям</h2>
+      </div>
+      <div class="score-layout">
+        <article class="score-ticket ticket ticket-notched">
+          <div class="ticket-topline"><span>РЕЗУЛЬТАТ РАЗБОРА</span><span class="serial">№ 0017-RES</span></div>
+          <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">Пример результата</p></div><strong class="score-stamp">6.5</strong></div>
+          <div class="ticket-tear"></div>
+          <ul class="criteria" id="criteria">
+            <li><span>Fluency and Coherence</span><b>6.5</b></li>
+            <li><span>Lexical Resource</span><b>6.0</b></li>
+            <li><span>Grammatical Range</span><b>6.5</b></li>
+            <li><span>Pronunciation</span><b>7.0</b></li>
+          </ul>
+        </article>
+        <div class="feedback-column">
+          <article class="feedback-card answer-card">
+            <span class="feedback-icon" aria-hidden="true">“</span>
+            <h3>Твой ответ</h3>
+            <p class="transcript" id="transcript">My older brother inspired me to learn how to play chess…</p>
+          </article>
+          <article class="feedback-card tip-card">
+            <span class="tip-mark" aria-hidden="true">✳</span>
+            <h3>Совет</h3>
+            <p>Добавь слова-связки и один конкретный пример</p>
+            <ul class="feedback hidden" id="feedback"></ul>
+          </article>
+        </div>
+      </div>
+      <div class="result-live hidden" id="result-block" aria-live="polite"><h3>Ответ обработан</h3><p>Оценка и обратная связь обновлены выше.</p></div>
+    </div>
+  </section>
+
+  <section class="section section-white" id="parts">
+    <div class="container">
+      <div class="section-heading section-heading-center">
+        <p class="eyebrow eyebrow-dark">Выбери формат</p>
+        <h2>Одна часть или полный тест?</h2>
+      </div>
+      <div class="part-cards">
+        <article class="part-card ticket ticket-notched">
+          <div class="ticket-topline"><span>КРАТКОЕ ИНТЕРВЬЮ</span><span class="serial">№ P1</span></div>
+          <h3>Part 1</h3><p>Короткие вопросы о тебе, <span class="nowrap">4–5 минут</span></p>
+          <div class="ticket-tear"></div><button class="button button-outline" type="button" data-start-part="1">Только Part 1</button>
+        </article>
+        <article class="part-card part-card-featured ticket ticket-notched">
+          <div class="ticket-topline"><span>МОНОЛОГ ПО КАРТОЧКЕ</span><span class="serial">№ P2</span></div>
+          <h3>Part 2</h3><p>Монолог по карточке, до 2 минут</p>
+          <div class="ticket-tear"></div><button class="button button-outline" type="button" data-start-part="2">Только Part 2</button>
+        </article>
+        <article class="part-card ticket ticket-notched">
+          <div class="ticket-topline"><span>ОБСУЖДЕНИЕ</span><span class="serial">№ P3</span></div>
+          <h3>Part 3</h3><p>Обсуждение темы, <span class="nowrap">4–5 минут</span></p>
+          <div class="ticket-tear"></div><button class="button button-outline" type="button" data-start-part="3">Только Part 3</button>
+        </article>
+      </div>
+      <article class="full-exam-ticket ticket ticket-notched">
+        <div><p class="ticket-topline">ПОЛНЫЙ SPEAKING TEST</p><h3>Все три части подряд</h3><p>Ответь на все вопросы и получи общий анализ в конце</p></div>
+        <button class="button button-apricot" id="start-full-exam" type="button">Пройти полный тест</button>
+      </article>
+    </div>
+  </section>
+
+  <section class="section section-pale" id="faq">
+    <div class="container faq-container">
+      <div class="section-heading"><p class="eyebrow eyebrow-dark">Хорошо знать</p><h2>Вопросы</h2></div>
+      <div class="faq-list">
+        <details open><summary>Кто ставит оценку?</summary><p>Оценку ставит AI по четырём критериям IELTS Speaking. Это ориентир, а не официальный результат.</p></details>
+        <details><summary>Можно заниматься с телефона?</summary><p>Да, нужны только браузер и микрофон.</p></details>
+        <details><summary>Это официальный сайт IELTS?</summary><p>Нет, это независимый тренажёр.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section signup-section" id="signup">
+    <div class="container">
+      <div class="signup-ticket ticket ticket-notched">
+        <div class="signup-copy"><p class="eyebrow eyebrow-dark">Следующий шаг</p><h2>Записаться</h2><p>Оставь контакт, и мы напишем о занятиях и полном доступе</p></div>
+        <form id="signup-form" novalidate>
+          <div class="field"><label for="signup-name">Имя</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="100" required></div>
+          <div class="field"><label for="signup-contact">Телефон, Telegram или email</label><input id="signup-contact" name="contact" type="text" maxlength="100" placeholder="+7 700 123 45 67, @username или mail@example.com" required></div>
+          <button class="button button-apricot" type="submit">Записаться</button>
+          <p class="form-msg" id="signup-msg" role="status"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer"><div class="container footer-content"><a href="#top" class="logo">IELTS Speaking <span>AI</span></a><p>ieltsassistant.nexcel.kz</p><small>Независимый тренажёр, не связан с организаторами IELTS</small></div></footer>
 {% endblock %}
 
-{% block scripts %}
-<script src="{{ url_for('static', path='js/app.js') }}"></script>
-{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/app.js') }}"></script>{% endblock %}
