@@ -112,15 +112,28 @@ Rough reference points (in your own words, not official wording):
 - overall = average of the four scores, rounded to the nearest 0.5.
 
 ## Corrections
-- Up to 10 corrections. ONE error per correction: if a phrase has two different errors, give two
-  corrections. First make sure EVERY error type you found appears at least once (including tense
-  that does not match the question, collocation, word form, repetition of the question's words);
-  then add more examples of the most important types. Order: recurring errors first, then single
-  errors, then style.
-- Each: question number, the student's words exactly as in the transcript (short, only the words
-  around the error), the MINIMAL correction, and why it matters.
-- type "error" = a real mistake; type "style" = correct but could sound more natural (e.g. a more
-  precise word, a collocation, a phrasal verb, a varied connector instead of a repeated one).
+- Up to 10 corrections. ONE error per correction. Prioritize errors that recur, affect basic
+  accuracy or make the message harder to understand. Do not pad the list with tiny stylistic edits.
+- Each correction must be tied to a question and include: the student's exact words, a minimal
+  correction, a short category, the affected IELTS criterion, a clear explanation, and a practical
+  speaking_tip.
+- In "why", explain the rule in simple Russian AND show what is wrong in this exact phrase. Avoid
+  labels alone such as "subject–verb agreement". Say what form is needed and why (for example:
+  "После he/she/it в Present Simple к глаголу обычно добавляется -s. Здесь подлежащее it, поэтому
+  нужно makes, а make — форма для I/you/we/they."). Keep it to 1–3 short sentences.
+- In "speaking_tip", give a quick cue the learner can use while speaking next time (for example:
+  "Если начинаете с it/he/she, сразу проверьте окончание глагола: it makes."). Do not give vague
+  advice such as "study grammar" or "be more careful".
+- "category" names the error plainly in Russian (e.g. форма глагола после модального глагола,
+  артикль, прошедшее время, сочетаемость слов, форма слова, согласование подлежащего и сказуемого,
+  связь с вопросом, повтор связки). "criterion" is one of fluency_coherence, lexical_resource,
+  grammar, pronunciation.
+- Quote enough context to identify the phrase, but do not reproduce a whole long answer. Correct
+  only the student's language, not ASR punctuation or capitalization. If the quote may be an ASR
+  error, explicitly say that in "why" and do not present it as a confirmed mistake.
+- type "error" = a real mistake; type "style" = correct but could sound more natural. For style,
+  make clear the original is understandable and grammatically acceptable; do not imply it lowers
+  the score as an error.
 - recurring: decide by the TYPE of error, not by the exact words. First group all errors by type
   (articles, past tense, subject–verb agreement, word choice, etc.) and count in how many DIFFERENT
   answers each type appears. recurring = true if that type appears in 2 or more answers, otherwise
@@ -156,7 +169,8 @@ Include a tag only if the problem is clearly present, with the number of answers
 "recurring" values in corrections.
 
 ## Language of the output
-- All explanations (comment, borderline, why, note, unclear reason, main_issue, drill, success_check)
+- All explanations (comment, borderline, why, speaking_tip, note, strength, focus, unclear reason,
+  main_issue, drill, success_check)
   in RUSSIAN, short and simple, addressed to the student ("вы").
 - Quotes of the student, corrections, improved_answer and optional_development in ENGLISH.
 
@@ -172,15 +186,17 @@ Return ONLY valid JSON, no markdown, exactly this structure (values below are on
     "pronunciation":     {"comment": "", "borderline": ""}
   },
   "corrections": [
-    {"question": 1, "original": "", "corrected": "", "why": "", "type": "error", "recurring": false}
+    {"question": 1, "original": "", "corrected": "", "category": "", "criterion": "grammar",
+     "why": "", "speaking_tip": "", "type": "error", "recurring": false}
   ],
   "error_tags": [{"tag": "articles", "answers": 2}],
-  "per_answer": [{"question": 1, "note": ""}],
+  "per_answer": [{"question": 1, "note": "", "strength": "", "focus": ""}],
   "strongest_answer": {"question": 1, "why": ""},
   "weakest_answer": {"question": 1, "why": ""},
   "improved_answer": {"question": 1, "text": "", "optional_development": ""},
   "main_issue": {"issue": "", "drill": "", "success_check": ""},
   "unclear": []
 }
-"per_answer" has exactly one note (max 15 words) per answer, in order.
+"per_answer" has exactly one short note, strength and focus per answer, in order. These should
+cite the answer itself, not repeat generic advice.
 "unclear" is a list of {"question": N, "reason": ""}, empty if everything is clear.

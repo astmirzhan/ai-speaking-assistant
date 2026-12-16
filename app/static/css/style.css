@@ -174,7 +174,21 @@ a { color: inherit; }
 .part-analysis { margin: 12px 0; padding: 22px; border-radius: 14px; background: var(--white); }
 .part-analysis h3 { margin: 0 0 14px; font-size: 19px; }
 .part-analysis p { margin: 10px 0; line-height: 1.6; }
+.criterion-review { padding: 14px 0; border-bottom: 1px solid rgba(11,53,39,.12); }
+.criterion-review:last-of-type { border-bottom: 0; }
+.criterion-review h4, .correction-card h4 { margin: 0 0 8px; font-size: 16px; }
+.criterion-review p { margin: 6px 0; }
+.review-borderline { color: #52665b; font-size: 14px; }
 .review-note { margin: 0 0 20px; color: var(--emerald); }
+.review-focus, .improved-answer, .review-development { margin: 12px 0 18px; }
+.review-focus strong, .improved-answer strong, .review-development strong, .review-note strong,
+.correction-card strong { display: block; margin-bottom: 4px; color: var(--emerald); font-size: 14px; }
+.review-focus p, .improved-answer p, .review-development p, .review-note p { margin: 0; line-height: 1.55; }
+.correction-card { margin: 14px 0; padding: 18px; border-left: 4px solid var(--apricot); border-radius: 10px; background: var(--pale); }
+.correction-card > div { margin-top: 10px; }
+.correction-original p { font-style: italic; }
+.correction-fixed p { font-weight: 700; }
+.correction-explanation p, .correction-tip p { line-height: 1.55; }
 .session-report-layout + .answer-review { margin-top: 32px; }
 .nowrap { white-space: nowrap; }
 .faq-container { display: grid; grid-template-columns: .8fr 1.2fr; gap: 64px; }

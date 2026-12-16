@@ -174,16 +174,25 @@ def validate(r: dict, n_answers: int = 1) -> list[str]:
         errs.append("corrections must be a list of up to 10")
     else:
         for i, x in enumerate(corr):
-            if not all(x.get(f) for f in ("original", "corrected", "why")) or x.get("type") not in ("error", "style"):
+            required = ("original", "corrected", "category", "criterion", "why", "speaking_tip")
+            if not isinstance(x, dict) or not all(x.get(f) for f in required) \
+                    or x.get("type") not in ("error", "style") \
+                    or x.get("criterion") not in _KEYS:
                 errs.append(f"corrections[{i}] incomplete")
-            if not q_ok(x.get("question")):
+            if not isinstance(x, dict) or not q_ok(x.get("question")):
                 errs.append(f"corrections[{i}] bad question")
     for t in r.get("error_tags") or []:
         if not isinstance(t, dict) or t.get("tag") not in cfg.ALLOWED_TAGS \
                 or not (isinstance(t.get("answers"), int) and 1 <= t["answers"] <= n_answers):
             errs.append(f"bad tag {t}")
-    if len(r.get("per_answer") or []) != n_answers:
+    per_answer = r.get("per_answer")
+    if not isinstance(per_answer, list) or len(per_answer) != n_answers:
         errs.append("per_answer count")
+    else:
+        for i, answer in enumerate(per_answer, 1):
+            if not isinstance(answer, dict) or answer.get("question") != i \
+                    or not all(answer.get(key) for key in ("note", "strength", "focus")):
+                errs.append(f"per_answer[{i}] incomplete")
     for key in ("strongest_answer", "weakest_answer", "improved_answer"):
         if not q_ok((r.get(key) or {}).get("question")):
             errs.append(f"{key} bad question")
@@ -233,7 +242,11 @@ def _add_part_metric_tags(review: dict, metrics: list[dict], part: int) -> None:
 
 def _mock_review_for_count(count: int) -> dict:
     review = _mock_review()
-    review["per_answer"] = [{"question": i, "note": "Демо-ответ."} for i in range(1, count + 1)]
+    review["per_answer"] = [
+        {"question": i, "note": "Демо-разбор ответа.", "strength": "Ответ понятен.",
+         "focus": "Добавьте одну причину или деталь."}
+        for i in range(1, count + 1)
+    ]
     for key in ("strongest_answer", "weakest_answer", "improved_answer"):
         review[key]["question"] = count if key == "strongest_answer" else 1
     review["corrections"] = [dict(item, question=1) for item in review["corrections"]]
@@ -262,10 +275,13 @@ def _mock_review() -> dict:
         "overall": 6.5,
         "comments": {k: {"comment": "Демо-режим (AI_MOCK=1).", "borderline": "Демо-режим."} for k in _KEYS},
         "corrections": [{"question": 1, "original": "I really enjoy it",
-                         "corrected": "I find it really rewarding", "why": "Более точное слово.",
+                         "corrected": "I find it really rewarding", "category": "Точность словаря",
+                         "criterion": "lexical_resource", "why": "Исходная фраза верная и понятная. Вариант find it rewarding точнее передаёт положительное впечатление.",
+                         "speaking_tip": "Когда говорите о впечатлении, попробуйте назвать конкретное чувство или пользу.",
                          "type": "style", "recurring": False}],
         "error_tags": [],
-        "per_answer": [{"question": 1, "note": "Демо-ответ."}],
+        "per_answer": [{"question": 1, "note": "Демо-разбор ответа.",
+                        "strength": "Ответ понятен.", "focus": "Добавьте одну причину или деталь."}],
         "strongest_answer": {"question": 1, "why": "Демо."},
         "weakest_answer": {"question": 1, "why": "Демо."},
         "improved_answer": {"question": 1, "text": "I'm a student, and I really enjoy computer science.",

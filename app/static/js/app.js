@@ -261,20 +261,29 @@ function renderReport(report) {
     heading.textContent = `Part ${part.part} · band ${part.band.toFixed(1)}`;
     card.append(heading);
     const details = part.details || {};
+    const criterionLabels = {
+      fluency_coherence: "Fluency & Coherence",
+      lexical_resource: "Lexical Resource",
+      grammar: "Grammatical Range & Accuracy",
+      pronunciation: "Pronunciation",
+    };
     for (const [criterion, note] of Object.entries(details.comments || {})) {
-      const p = document.createElement("p");
-      p.textContent = `${criterion}: ${note.comment} ${note.borderline}`;
-      card.append(p);
+      const review = document.createElement("div");
+      review.className = "criterion-review";
+      const title = document.createElement("h4");
+      title.textContent = `${criterionLabels[criterion] || criterion} · ${part.criteria?.[criterionLabels[criterion]]?.toFixed?.(1) || ""}`;
+      const comment = document.createElement("p");
+      comment.textContent = note.comment;
+      const borderline = document.createElement("p");
+      borderline.className = "review-borderline";
+      borderline.textContent = note.borderline;
+      review.append(title, comment, borderline);
+      card.append(review);
     }
-    for (const correction of details.corrections || []) {
+    for (const [kind, answerInfo] of [["Сильный ответ", details.strongest_answer], ["Ответ для роста", details.weakest_answer]]) {
+      if (!answerInfo?.why) continue;
       const p = document.createElement("p");
-      p.textContent = `Вопрос ${correction.question}: «${correction.original}» → «${correction.corrected}». ${correction.why}`;
-      card.append(p);
-    }
-    const improved = details.improved_answer;
-    if (improved?.text) {
-      const p = document.createElement("p");
-      p.textContent = `Улучшенный ответ: ${improved.text}${improved.optional_development ? ` ${improved.optional_development}` : ""}`;
+      p.textContent = `${kind} · вопрос ${answerInfo.question}: ${answerInfo.why}`;
       card.append(p);
     }
     if (details.main_issue?.issue) {
@@ -300,14 +309,27 @@ function renderReport(report) {
     transcript.className = "review-transcript";
     transcript.textContent = answer.transcript;
     const partAnswerIndex = report.answers.slice(0, index).filter((item) => item.part === answer.part).length;
-    const partNote = answer.part_review?.details?.per_answer?.[partAnswerIndex]?.note;
-    if (partNote) {
-      const note = document.createElement("p");
-      note.className = "review-note";
-      note.textContent = partNote;
-      detail.append(summary, question, transcript, note);
-    } else {
-      detail.append(summary, question, transcript);
+    const partDetails = answer.part_review?.details || {};
+    const answerReview = partDetails.per_answer?.[partAnswerIndex];
+    detail.append(summary, question, transcript);
+    if (answerReview?.strength) appendLabeledText(detail, "Что получилось", answerReview.strength, "review-note");
+    if (answerReview?.focus) appendLabeledText(detail, "Что улучшить", answerReview.focus, "review-focus");
+    for (const correction of (partDetails.corrections || []).filter((item) => item.question === partAnswerIndex + 1)) {
+      const correctionCard = document.createElement("article");
+      correctionCard.className = "correction-card";
+      const title = document.createElement("h4");
+      title.textContent = `${correction.category || "Разбор фразы"}${correction.recurring ? " · повторяется" : ""}`;
+      correctionCard.append(title);
+      appendLabeledText(correctionCard, "Вы сказали", correction.original, "correction-original");
+      appendLabeledText(correctionCard, "Лучше сказать", correction.corrected, "correction-fixed");
+      appendLabeledText(correctionCard, "Почему это ошибка", correction.why, "correction-explanation");
+      appendLabeledText(correctionCard, "Подсказка для следующего ответа", correction.speaking_tip, "correction-tip");
+      detail.append(correctionCard);
+    }
+    const improved = partDetails.improved_answer;
+    if (improved?.question === partAnswerIndex + 1 && improved.text) {
+      appendLabeledText(detail, "Вариант ответа с исправлениями", improved.text, "improved-answer");
+      if (improved.optional_development) appendLabeledText(detail, "Идея для развития", improved.optional_development, "review-development");
     }
     reviews.append(detail);
   });
@@ -316,6 +338,18 @@ function renderReport(report) {
   document.getElementById("parts").classList.remove("hidden");
   reportSection.classList.remove("hidden");
   reportSection.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function appendLabeledText(parent, labelText, valueText, className = "") {
+  if (!valueText) return;
+  const block = document.createElement("div");
+  if (className) block.className = className;
+  const label = document.createElement("strong");
+  label.textContent = labelText;
+  const value = document.createElement("p");
+  value.textContent = valueText;
+  block.append(label, value);
+  parent.append(block);
 }
 
 async function finishSession() {
