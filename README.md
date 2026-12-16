@@ -2,39 +2,50 @@
 
 Website where a user answers an IELTS Speaking question by voice and gets an AI review.
 
-**Stack:** FastAPI + Jinja2, PostgreSQL (later), external STT + LLM APIs (later).
+**Stack:** Python 3.12, FastAPI + Jinja2, SQLAlchemy (SQLite locally, PostgreSQL on the server), external STT + LLM APIs. The server has 1 GB RAM: no Docker, no heavy libraries.
 
 ## Run locally
 
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 # Windows:
 .venv\Scripts\activate
 # macOS / Linux:
 source .venv/bin/activate
 
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
 Open http://127.0.0.1:8000
 
+Tests (run before every PR):
+
+```bash
+pytest
+```
+
 ## Structure
 
 ```
 app/
-  main.py            # routes: /, /api/question, /api/analyze (mock), /api/signup, /health
+  main.py            # routes: /, /api/question, /api/analyze, /api/signup, /health
   db.py              # SQLAlchemy engine (SQLite locally, PostgreSQL via DATABASE_URL)
-  models.py          # Signup table
+  models.py          # tables: signups, attempts (question, transcript, scores)
   schemas.py         # sign-up validation (name, phone / @telegram / email)
-  questions.py       # loads the question bank, random_question(part)
+  questions.py       # loads the question bank; ids are content hashes, stable when the list changes
   data/questions.json  # Part 1–3 questions (edit here)
+  services/
+    stt.py           # speech-to-text (stub)
+    scoring.py       # IELTS scoring (mock), overall band rounding
   templates/
     base.html        # layout: header, footer
     index.html       # question block, record button, result block
   static/
     css/style.css    # responsive styles
     js/app.js        # mic recording (MediaRecorder), upload, result rendering
+tests/               # pytest, uses a temporary SQLite file
 ```
 
 ## Status
@@ -53,8 +64,25 @@ app/
 
 ## Database
 
-- Locally nothing to set up: the app creates `app.db` (SQLite) and the `signups` table on start.
+- Locally nothing to set up: the app creates `app.db` (SQLite) and the tables on start.
 - On the server put PostgreSQL in `.env` (see `.env.example`):
   `DATABASE_URL=postgresql://user:password@localhost:5432/ielts`
   The table is created automatically on first start.
 - See saved sign-ups locally: `python -c "import sqlite3; print(sqlite3.connect('app.db').execute('select * from signups').fetchall())"`
+
+## Team
+
+| Area | Files | Owner |
+|---|---|---|
+| Speech-to-text and scoring | `app/services/` | Miras |
+| Pages, styles, recording UI, question bank | `app/templates/`, `app/static/`, `app/data/questions.json` | Bektas |
+| App setup, database, API, deploy | `app/main.py`, `app/db.py`, `app/models.py`, server | Mirzhan |
+| Site texts and the offer | texts in `app/templates/` | Rahima |
+
+Workflow:
+
+- One branch per Trello card, e.g. `feat/stt-api`, `fix/record-safari`.
+- Open a pull request into `main`; Mirzhan reviews and merges. Nobody pushes to `main` directly.
+- Run `pytest` before opening a PR.
+- Never commit `.env` or API keys. A new setting goes into `.env.example` with an empty value.
+- `requirements.txt` has exact versions; when you add a library, pin it the same way.

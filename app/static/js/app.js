@@ -104,7 +104,7 @@ async function analyze(blob, mime) {
 
   const form = new FormData();
   form.append("audio", blob, `answer.${extFor(mime)}`);
-  form.append("question", document.getElementById("question-text").textContent);
+  form.append("question_id", document.getElementById("question-block").dataset.questionId);
 
   try {
     const res = await fetch("/api/analyze", { method: "POST", body: form });
@@ -147,6 +147,7 @@ recordBtn.addEventListener("click", () =>
 let currentPart = ""; // "" = all parts
 
 function renderQuestion(q) {
+  document.getElementById("question-block").dataset.questionId = q.id;
   document.getElementById("question-part").textContent = `Part ${q.part}`;
   document.getElementById("question-topic").textContent = q.topic;
   document.getElementById("question-text").textContent = q.text;
