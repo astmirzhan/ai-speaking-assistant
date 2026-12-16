@@ -1,9 +1,17 @@
-"""IELTS Speaking scoring.
+"""IELTS Speaking scoring with an LLM (Gemini 3.8 Flash, fallback Gemini 3.5 Flash Lite).
 
-TODO(Miras): replace the mock with a call to the external LLM API (key: LLM_API_KEY in .env).
+The examiner prompt lives in app/services/prompts/examiner_prompt.md (edit it without touching code).
+The model answers in a fixed JSON schema; on invalid JSON we retry once, then try the fallback model.
 """
 
+import json
 import math
+import re
+from pathlib import Path
+
+import httpx2
+
+from app.services import ai_config as cfg
 
 CRITERIA = (
     "Fluency & Coherence",
@@ -11,28 +19,41 @@ CRITERIA = (
     "Grammatical Range & Accuracy",
     "Pronunciation",
 )
+# Keys used in the model's JSON -> names shown on the page
+_KEYS = dict(zip(("fluency_coherence", "lexical_resource", "grammar", "pronunciation"), CRITERIA))
+
+PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "examiner_prompt.md"
+DISCLAIMER = ("Оценка ориентировочная. Pronunciation оценивается по косвенным признакам "
+              "(распознавание и темп речи) и наименее надёжна.")
 
 
-async def score(question: str, transcript: str) -> dict:
+class ScoringError(Exception):
+    """Neither the main nor the fallback model returned a valid review."""
+
+
+async def score(question: str, transcript: str, *, part: int = 1, metrics: dict | None = None) -> dict:
     """Grade `transcript` as an answer to `question`.
 
     Returns the shape the page renders (app/static/js/app.js):
     {"band": 6.5, "criteria": {<one of CRITERIA>: 0-9 in steps of 0.5}, "feedback": [str, ...]}
+    plus "details" (the full review, see prompts/examiner_prompt.md), "model" and "approximate".
     """
-    # TODO(Miras): ask the LLM to grade the transcript and return this shape.
-    criteria = {
-        "Fluency & Coherence": 6.5,
-        "Lexical Resource": 6.0,
-        "Grammatical Range & Accuracy": 6.5,
-        "Pronunciation": 7.0,
-    }
+    metrics = metrics or {}
+    if cfg.AI_MOCK:
+        review, model = _mock_review(), "mock"
+    else:
+        review, model = await _ask_llm(question, transcript, part, metrics)
+    _add_metric_tags(review, metrics, part)
+
+    criteria = {_KEYS[k]: float(v) for k, v in review["scores"].items() if k in _KEYS}
     return {
         "band": overall_band(criteria),
         "criteria": criteria,
-        "feedback": [
-            "Good, natural start. Try to extend answers with a reason or example.",
-            "Use more topic-specific vocabulary instead of 'really' and 'very'.",
-        ],
+        "feedback": _feedback(review),
+        "details": review,
+        "model": model,
+        "approximate": model not in (cfg.LLM_MODEL, "mock"),
+        "disclaimer": DISCLAIMER,
     }
 
 
@@ -40,3 +61,151 @@ def overall_band(criteria: dict[str, float]) -> float:
     """Mean of the four criteria rounded the IELTS way: .25 rounds up to .5, .75 up to the next band."""
     mean = sum(criteria[name] for name in CRITERIA) / len(CRITERIA)
     return math.floor(mean * 2 + 0.5) / 2
+
+
+# ---------- LLM call ----------
+
+def _user_message(question: str, transcript: str, part: int, metrics: dict) -> str:
+    return (f"Exam part: Part {part}\nNumber of answers: 1 (single-question practice)\n\n"
+            f"Question 1: {question}\nAnswer 1 transcript:\n{transcript}\n"
+            f"Answer 1 metrics: {json.dumps(metrics, ensure_ascii=False)}\n\n"
+            f"Whole part metrics: {json.dumps(metrics, ensure_ascii=False)}")
+
+
+async def _call(client, model: str, system: str, user: str) -> str:
+    url = f"{cfg.API_BASE}/v1beta/openai/chat/completions"
+    headers = {"Authorization": f"Bearer {cfg.LLM_API_KEY}"}
+    body = {"model": model, "temperature": 0.2, "max_tokens": 6000,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "response_format": {"type": "json_object"}, "reasoning_effort": "low"}
+    r = await client.post(url, headers=headers, json=body)
+    if r.status_code == 400:  # the model does not support the extra parameters
+        body.pop("response_format")
+        body.pop("reasoning_effort")
+        r = await client.post(url, headers=headers, json=body)
+    if r.status_code >= 400:
+        raise ScoringError(f"{model}: HTTP {r.status_code}: {r.text[:300]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+async def _ask_llm(question: str, transcript: str, part: int, metrics: dict) -> tuple[dict, str]:
+    if not cfg.LLM_API_KEY:
+        raise ScoringError("LLM_API_KEY is not set")
+    system = PROMPT_FILE.read_text(encoding="utf-8")
+    user = _user_message(question, transcript, part, metrics)
+    errors = []
+    models = [cfg.LLM_MODEL] + ([cfg.LLM_FALLBACK_MODEL] if cfg.LLM_FALLBACK_MODEL else [])
+    async with httpx2.AsyncClient(timeout=cfg.LLM_TIMEOUT) as client:
+        for model in models:
+            for _ in range(2):  # one retry on invalid JSON
+                try:
+                    review = _parse_json(await _call(client, model, system, user))
+                    problems = validate(review, n_answers=1)
+                    if not problems:
+                        return review, model
+                    errors.append(f"{model}: {'; '.join(problems)[:300]}")
+                except (ScoringError, httpx2.RequestError, ValueError, KeyError) as e:
+                    errors.append(f"{model}: {type(e).__name__}: {str(e)[:300]}")
+    raise ScoringError(" | ".join(errors))
+
+
+def _parse_json(text: str) -> dict:
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", (text or "").strip())
+    m = re.search(r"\{.*\}", text, re.S)
+    return json.loads(m.group(0) if m else text)
+
+
+def validate(r: dict, n_answers: int = 1) -> list[str]:
+    """Problems with the model's JSON; an empty list means it is valid."""
+    errs = []
+    sc = r.get("scores")
+    if not isinstance(sc, dict):
+        return ["no scores"]
+    for k in _KEYS:
+        v = sc.get(k)
+        if not isinstance(v, (int, float)) or not 0 <= v <= 9 or (v * 2) % 1:
+            errs.append(f"bad score {k}={v}")
+        c = (r.get("comments") or {}).get(k) or {}
+        if not c.get("comment") or not c.get("borderline"):
+            errs.append(f"{k}: comment and borderline required")
+
+    def q_ok(q):
+        return isinstance(q, int) and 1 <= q <= n_answers
+
+    corr = r.get("corrections")
+    if not isinstance(corr, list) or len(corr) > 10:
+        errs.append("corrections must be a list of up to 10")
+    else:
+        for i, x in enumerate(corr):
+            if not all(x.get(f) for f in ("original", "corrected", "why")) or x.get("type") not in ("error", "style"):
+                errs.append(f"corrections[{i}] incomplete")
+            if not q_ok(x.get("question")):
+                errs.append(f"corrections[{i}] bad question")
+    for t in r.get("error_tags") or []:
+        if not isinstance(t, dict) or t.get("tag") not in cfg.ALLOWED_TAGS \
+                or not (isinstance(t.get("answers"), int) and 1 <= t["answers"] <= n_answers):
+            errs.append(f"bad tag {t}")
+    if len(r.get("per_answer") or []) != n_answers:
+        errs.append("per_answer count")
+    for key in ("strongest_answer", "weakest_answer", "improved_answer"):
+        if not q_ok((r.get(key) or {}).get("question")):
+            errs.append(f"{key} bad question")
+    if not (r.get("improved_answer") or {}).get("text"):
+        errs.append("no improved_answer.text")
+    mi = r.get("main_issue") or {}
+    if not all(mi.get(f) for f in ("issue", "drill", "success_check")):
+        errs.append("main_issue incomplete")
+    return errs
+
+
+# ---------- tags from metrics and page feedback ----------
+
+def _add_metric_tags(review: dict, m: dict, part: int) -> None:
+    """fillers and short_answers are set from numbers: the model often misses them."""
+    tags = review.setdefault("error_tags", [])
+    have = {t.get("tag") for t in tags}
+    if (m.get("hesitations_per_minute") or 0) >= cfg.FILLERS_TAG_PER_MIN and "fillers" not in have:
+        tags.append({"tag": "fillers", "answers": 1, "source": "metrics"})
+    min_sec, min_words = cfg.SHORT_ANSWER.get(part, cfg.SHORT_ANSWER[1])
+    if m and ((m.get("duration_sec") or 0) < min_sec or m.get("word_count", 0) < min_words) \
+            and "short_answers" not in have:
+        tags.append({"tag": "short_answers", "answers": 1, "source": "metrics"})
+    review.setdefault("unclear", [])
+    review.setdefault("improved_answer", {}).setdefault("optional_development", "")
+
+
+def _feedback(r: dict) -> list[str]:
+    """Short tips for the current result block (one line each, Russian with English examples)."""
+    tips = []
+    mi = r.get("main_issue") or {}
+    if mi.get("issue"):
+        tips.append(f"Главное: {mi['issue']}")
+    for x in (r.get("corrections") or [])[:3]:
+        tips.append(f"«{x['original']}» → «{x['corrected']}»: {x['why']}")
+    imp = r.get("improved_answer") or {}
+    if imp.get("text"):
+        tips.append(f"Как можно сказать: {imp['text']}")
+    if mi.get("drill"):
+        tips.append(f"Упражнение: {mi['drill']}")
+    return tips or ["Ответ разобран."]
+
+
+def _mock_review() -> dict:
+    return {
+        "scores": {"fluency_coherence": 6.5, "lexical_resource": 6.0, "grammar": 6.5, "pronunciation": 7.0},
+        "overall": 6.5,
+        "comments": {k: {"comment": "Демо-режим (AI_MOCK=1).", "borderline": "Демо-режим."} for k in _KEYS},
+        "corrections": [{"question": 1, "original": "I really enjoy it",
+                         "corrected": "I find it really rewarding", "why": "Более точное слово.",
+                         "type": "style", "recurring": False}],
+        "error_tags": [],
+        "per_answer": [{"question": 1, "note": "Демо-ответ."}],
+        "strongest_answer": {"question": 1, "why": "Демо."},
+        "weakest_answer": {"question": 1, "why": "Демо."},
+        "improved_answer": {"question": 1, "text": "I'm a student, and I really enjoy computer science.",
+                            "optional_development": ""},
+        "main_issue": {"issue": "Добавляйте причину или пример к ответу.",
+                       "drill": "Ответьте на 3 вопроса: ответ + because + for example.",
+                       "success_check": "Каждый ответ длится не меньше 15 секунд."},
+        "unclear": [],
+    }

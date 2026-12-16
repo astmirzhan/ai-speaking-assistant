@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from app.schemas import SignupIn
 from app.services import scoring, stt
 
 BASE_DIR = Path(__file__).resolve().parent
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -46,6 +48,13 @@ MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB, ~2 min of audio is far less
 ALLOWED_AUDIO_TYPES = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-wav"}
 
 
+def question_prompt(q: dict) -> str:
+    """Question text for the examiner; a Part 2 cue card goes with its bullet points."""
+    if q["part"] == 2 and q["bullets"]:
+        return "\n".join([q["text"], "You should say:", *[f"- {b}" for b in q["bullets"]], q["explain"]]).strip()
+    return q["text"]
+
+
 def save_attempt(db: Session, question_id: str, question: str, transcript: str, result: dict) -> None:
     db.add(Attempt(question_id=question_id, question=question, transcript=transcript, score_json=result))
     db.commit()
@@ -72,8 +81,17 @@ async def analyze(
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio too large")
 
-    transcript = await stt.transcribe(data, content_type)
-    result = await scoring.score(question["text"], transcript)
+    try:
+        recognized = await stt.transcribe_detailed(data, content_type)
+        transcript = recognized["text"]
+        if not transcript.strip():
+            raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
+        result = await scoring.score(
+            question_prompt(question), transcript, part=question["part"], metrics=stt.speech_metrics(recognized)
+        )
+    except (stt.STTError, scoring.ScoringError) as e:
+        logger.warning("analyze failed: %s", e)
+        raise HTTPException(502, "Не удалось разобрать ответ. Попробуйте ещё раз чуть позже.") from e
     # The session is synchronous: run it in a thread so the event loop is not blocked.
     await run_in_threadpool(save_attempt, db, question_id, question["text"], transcript, result)
 

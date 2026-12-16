@@ -37,8 +37,10 @@ app/
   questions.py       # loads the question bank; ids are content hashes, stable when the list changes
   data/questions.json  # Part 1–3 questions (edit here)
   services/
-    stt.py           # speech-to-text (stub)
-    scoring.py       # IELTS scoring (mock), overall band rounding
+    ai_config.py     # keys, models, thresholds (from .env)
+    stt.py           # speech-to-text (Gemini Transcribe 1) + speech metrics
+    scoring.py       # IELTS scoring (Gemini 3.8 Flash), overall band rounding
+    prompts/examiner_prompt.md  # examiner prompt and JSON schema (edit without code changes)
   templates/
     base.html        # layout: header, footer
     index.html       # question block, record button, result block
@@ -54,8 +56,24 @@ tests/               # pytest, uses a temporary SQLite file
 - [x] Voice recording in browser (MediaRecorder: webm in Chrome, mp4 in Safari)
 - [x] Part 1–3 questions (122 / 46 cue cards / 158), filter by Part.
       Each entry has `source`: `NEXCEL team` (written by us) or `Makkar IELTS Speaking Sep–Dec 2026` (short prompts taken from a paid book; check licensing before public launch).
-- [ ] Real answer review (STT + LLM)
+- [x] Real answer review (STT + LLM): Gemini Transcribe 1 + Gemini 3.8 Flash
 - [x] Sign-up form (name, contact) saved to DB
+
+## Speech-to-text and scoring
+
+- One Gemini API key: put it into both `STT_API_KEY` and `LLM_API_KEY` in `.env`.
+- No key? Set `AI_MOCK=1`: the page works with a demo review, nothing is sent to Gemini. Tests always use it.
+- The audio is uploaded to Gemini's temporary storage and deleted right after transcription; we never keep it.
+- Speech recognition drops "uhm", so hesitation is measured by pauses and stretched words
+  (`stt.speech_metrics`); the tags `fillers` and `short_answers` are set from these numbers.
+- Scoring: one request to Gemini 3.8 Flash with `prompts/examiner_prompt.md`. Invalid JSON → one retry,
+  then the fallback model (result marked `"approximate": true`). If everything fails, `/api/analyze`
+  returns 502 with a message for the user.
+- `/api/analyze` response: `band`, `criteria`, `feedback` (as before) plus `details` — the full review:
+  `comments` (per criterion: `comment`, `borderline`), `corrections` (`original`, `corrected`, `why`,
+  `type`, `recurring`), `error_tags`, `improved_answer`, `main_issue` (`issue`, `drill`, `success_check`),
+  and `disclaimer` to show under the score. Explanations are in Russian, corrections in English.
+- Typical time: 5–8 s recognition + 10–15 s scoring.
 
 ## Microphone notes
 
