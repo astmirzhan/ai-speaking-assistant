@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -15,6 +16,7 @@ from app.schemas import SessionAnalysisIn, SignupIn
 from app.services import scoring, stt
 
 BASE_DIR = Path(__file__).resolve().parent
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -78,6 +80,14 @@ async def read_audio(audio: UploadFile) -> tuple[bytes, str]:
     return data, content_type
 
 
+def question_prompt(question: dict) -> str:
+    if question["part"] == 2 and question.get("bullets"):
+        return "\n".join([question["text"], "You should say:",
+                          *[f"- {bullet}" for bullet in question["bullets"]],
+                          question.get("explain", "")]).strip()
+    return question["text"]
+
+
 @app.post("/api/session/transcribe")
 async def transcribe_session_answer(
     audio: UploadFile = File(...),
@@ -91,8 +101,16 @@ async def transcribe_session_answer(
     if question is None:
         raise HTTPException(404, "Unknown question")
     data, content_type = await read_audio(audio)
-    transcript = await stt.transcribe(data, content_type)
-    return {"question_id": question_id, "transcript": transcript}
+    try:
+        recognized = await stt.transcribe_detailed(data, content_type)
+    except stt.STTError as e:
+        logger.warning("session transcription failed: %s", e)
+        raise HTTPException(502, "Не удалось распознать ответ. Попробуйте ещё раз чуть позже.") from e
+    transcript = recognized["text"].strip()
+    if not transcript:
+        raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
+    return {"question_id": question_id, "transcript": transcript,
+            "metrics": stt.speech_metrics(recognized)}
 
 
 @app.post("/api/session/analyze")
@@ -119,31 +137,45 @@ async def analyze_session(payload: SessionAnalysisIn, db: Session = Depends(get_
     if actual_parts != expected_parts:
         raise HTTPException(422, "Answers do not match the selected session")
 
+    from app.services.scoring import CRITERIA, overall_band
+    part_reviews = []
+    try:
+        for part_number in sorted(set(actual_parts)):
+            indexes = [i for i, question in enumerate(questions) if question["part"] == part_number]
+            result = await scoring.score_part(
+                [question_prompt(questions[i]) for i in indexes],
+                [answers[i].transcript.strip() for i in indexes],
+                part=part_number,
+                metrics=[answers[i].metrics for i in indexes],
+            )
+            part_reviews.append({"part": part_number, **result})
+    except scoring.ScoringError as e:
+        logger.warning("session scoring failed: %s", e)
+        raise HTTPException(502, "Не удалось разобрать ответы. Попробуйте ещё раз чуть позже.") from e
+
+    reviews_by_part = {item["part"]: item for item in part_reviews}
     scored_answers = []
     rows = []
     for answer, question in zip(answers, questions):
-        review = await scoring.score(question["text"], answer.transcript.strip())
+        part_review = reviews_by_part[question["part"]]
         scored_answers.append({
             "question_id": answer.question_id,
             "part": question["part"],
             "question": question["text"],
             "transcript": answer.transcript.strip(),
-            **review,
+            "metrics": answer.metrics,
+            "part_review": part_review,
         })
-        rows.append(Attempt(
-            question_id=answer.question_id,
-            question=question["text"],
-            transcript=answer.transcript.strip(),
-            score_json=review,
-        ))
-
-    from app.services.scoring import CRITERIA, overall_band
+        rows.append(Attempt(question_id=answer.question_id, question=question["text"],
+                            transcript=answer.transcript.strip(), score_json=part_review))
 
     criteria = {
-        name: round(sum(item["criteria"][name] for item in scored_answers) / len(scored_answers) * 2) / 2
+        name: round(sum(item["criteria"][name] for item in part_reviews) / len(part_reviews) * 2) / 2
         for name in CRITERIA
     }
-    feedback = list(dict.fromkeys(tip for item in scored_answers for tip in item["feedback"]))[:4]
+    feedback = list(dict.fromkeys(
+        f"Part {item['part']}: {tip}" for item in part_reviews for tip in item["feedback"]
+    ))[:8]
     await run_in_threadpool(save_attempts, db, rows)
     return {
         "mode": payload.mode,
@@ -153,6 +185,8 @@ async def analyze_session(payload: SessionAnalysisIn, db: Session = Depends(get_
         "criteria": criteria,
         "feedback": feedback,
         "answers": scored_answers,
+        "parts": part_reviews,
+        "disclaimer": scoring.DISCLAIMER,
     }
 
 
@@ -181,8 +215,20 @@ async def analyze(
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio too large")
 
-    transcript = await stt.transcribe(data, content_type)
-    result = await scoring.score(question["text"], transcript)
+    try:
+        recognized = await stt.transcribe_detailed(data, content_type)
+    except stt.STTError as e:
+        logger.warning("answer transcription failed: %s", e)
+        raise HTTPException(502, "Не удалось распознать ответ. Проверьте настройки Gemini и попробуйте позже.") from e
+    transcript = recognized["text"].strip()
+    if not transcript:
+        raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
+    try:
+        result = await scoring.score(question_prompt(question), transcript,
+                                     part=question["part"], metrics=stt.speech_metrics(recognized))
+    except (stt.STTError, scoring.ScoringError) as e:
+        logger.warning("answer analysis failed: %s", e)
+        raise HTTPException(502, "Не удалось разобрать ответ. Проверьте настройки Gemini и попробуйте позже.") from e
     # The session is synchronous: run it in a thread so the event loop is not blocked.
     await run_in_threadpool(save_attempt, db, question_id, question["text"], transcript, result)
 

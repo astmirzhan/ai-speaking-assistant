@@ -35,6 +35,7 @@ class SignupIn(BaseModel):
 class SessionAnswerIn(BaseModel):
     question_id: str = Field(max_length=20)
     transcript: str = Field(min_length=1, max_length=20000)
+    metrics: dict = Field(default_factory=dict)
 
 
 class SessionAnalysisIn(BaseModel):

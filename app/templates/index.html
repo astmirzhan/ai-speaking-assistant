@@ -90,7 +90,7 @@
                 <input id="record-consent" name="record-consent" type="checkbox" aria-describedby="record-consent-details">
                 <span>Я согласен(а) отправить свою запись на сервер для обработки ответа.</span>
               </label>
-              <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер после остановки. Реальные сервисы распознавания и AI пока не подключены, поэтому ответ и оценка тестовые. Аудиофайл не сохраняется в базе. Текст ответа, вопрос и результат разбора сохраняются в базе проекта. Записывайте только свой голос.</p>
+              <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер и в Gemini для распознавания речи, затем аудиофайл удаляется из временного хранилища Gemini. После завершения выбранной части текст ответов, вопросы и AI-разбор сохраняются в базе проекта. Записывайте только свой голос.</p>
               <p class="consent-error hidden" id="record-consent-error" role="alert">Чтобы начать запись, подтвердите согласие.</p>
             </div>
             <p class="timer" id="timer">00:00</p>
@@ -113,11 +113,12 @@
           <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">Оценка AI, ориентир</p></div><strong class="score-stamp" id="session-band">–</strong></div>
           <div class="ticket-tear"></div>
           <ul class="criteria" id="session-criteria"></ul>
-          <p class="score-disclaimer">Оценку ставит AI. Это ориентир, а не официальный результат IELTS.</p>
+          <p class="score-disclaimer" id="session-disclaimer">Оценку ставит AI. Это ориентир, а не официальный результат IELTS.</p>
         </article>
         <div class="session-feedback"><h3>Советы</h3><ul id="session-feedback"></ul></div>
       </div>
       <div class="answer-review"><h3>Ответы тренировки</h3><div id="session-answers"></div></div>
+      <div class="answer-review"><h3>Разбор по частям</h3><div id="session-parts"></div></div>
       <a class="button button-apricot" href="#parts" id="new-session">Выбрать формат тренировки</a>
     </div>
   </section>

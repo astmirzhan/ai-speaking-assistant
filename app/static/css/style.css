@@ -171,6 +171,10 @@ a { color: inherit; }
 .answer-review summary { min-height: 58px; display: flex; align-items: center; cursor: pointer; font-size: 17px; font-weight: 700; }
 .review-question { margin: 0 0 8px; color: var(--emerald); font-weight: 600; }
 .review-transcript { margin: 0 0 20px; font-style: italic; }
+.part-analysis { margin: 12px 0; padding: 22px; border-radius: 14px; background: var(--white); }
+.part-analysis h3 { margin: 0 0 14px; font-size: 19px; }
+.part-analysis p { margin: 10px 0; line-height: 1.6; }
+.review-note { margin: 0 0 20px; color: var(--emerald); }
 .session-report-layout + .answer-review { margin-top: 32px; }
 .nowrap { white-space: nowrap; }
 .faq-container { display: grid; grid-template-columns: .8fr 1.2fr; gap: 64px; }

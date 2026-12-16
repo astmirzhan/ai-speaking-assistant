@@ -205,6 +205,7 @@ async function transcribeAnswer(audio, mime) {
     sessionAnswers[sessionIndex] = {
       question_id: data.question_id,
       transcript: data.transcript,
+      metrics: data.metrics || {},
     };
     statusEl.textContent = "Ответ сохранён для общего разбора.";
     nextAnswerButton.textContent = sessionIndex === sessionQuestions.length - 1
@@ -249,6 +250,41 @@ function renderReport(report) {
     tips.append(li);
   }
 
+  const disclaimer = document.getElementById("session-disclaimer");
+  disclaimer.textContent = report.disclaimer || "Оценка ориентировочная и не является официальным результатом IELTS.";
+  const partReports = document.getElementById("session-parts");
+  partReports.replaceChildren();
+  for (const part of report.parts || []) {
+    const card = document.createElement("article");
+    card.className = "part-analysis";
+    const heading = document.createElement("h3");
+    heading.textContent = `Part ${part.part} · band ${part.band.toFixed(1)}`;
+    card.append(heading);
+    const details = part.details || {};
+    for (const [criterion, note] of Object.entries(details.comments || {})) {
+      const p = document.createElement("p");
+      p.textContent = `${criterion}: ${note.comment} ${note.borderline}`;
+      card.append(p);
+    }
+    for (const correction of details.corrections || []) {
+      const p = document.createElement("p");
+      p.textContent = `Вопрос ${correction.question}: «${correction.original}» → «${correction.corrected}». ${correction.why}`;
+      card.append(p);
+    }
+    const improved = details.improved_answer;
+    if (improved?.text) {
+      const p = document.createElement("p");
+      p.textContent = `Улучшенный ответ: ${improved.text}${improved.optional_development ? ` ${improved.optional_development}` : ""}`;
+      card.append(p);
+    }
+    if (details.main_issue?.issue) {
+      const p = document.createElement("p");
+      p.textContent = `Для практики: ${details.main_issue.issue} ${details.main_issue.drill} ${details.main_issue.success_check}`;
+      card.append(p);
+    }
+    partReports.append(card);
+  }
+
   const reviews = document.getElementById("session-answers");
   reviews.replaceChildren();
   report.answers.forEach((answer, index) => {
@@ -263,7 +299,16 @@ function renderReport(report) {
     const transcript = document.createElement("p");
     transcript.className = "review-transcript";
     transcript.textContent = answer.transcript;
-    detail.append(summary, question, transcript);
+    const partAnswerIndex = report.answers.slice(0, index).filter((item) => item.part === answer.part).length;
+    const partNote = answer.part_review?.details?.per_answer?.[partAnswerIndex]?.note;
+    if (partNote) {
+      const note = document.createElement("p");
+      note.className = "review-note";
+      note.textContent = partNote;
+      detail.append(summary, question, transcript, note);
+    } else {
+      detail.append(summary, question, transcript);
+    }
     reviews.append(detail);
   });
 
