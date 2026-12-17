@@ -65,7 +65,7 @@ tests/               # pytest, uses a temporary SQLite file
 - [x] Part 1–3 questions (122 / 46 cue cards / 158), grouped into exam sessions.
       Each entry has `source`: `NEXCEL team` (written by us) or `Makkar IELTS Speaking Sep–Dec 2026` (short prompts taken from a paid book; check licensing before public launch).
 - [x] Practice one part (4 related questions for Part 1 or 3, one cue card for Part 2) or take a full Speaking test (4 + 1 + 4 questions).
-- [x] Answers are transcribed during the session, but not scored or saved to `attempts` until all questions in the selected session are complete. Each part is reviewed as a whole; a full-test report averages the three part-level criterion scores.
+- [x] Answers are transcribed during the session, but not scored or saved to `attempts` until all questions in the selected session are complete. The selected session is scored in a single review covering all its answers.
 - [x] Real answer review (Gemini STT + LLM), with a configurable demo mode
 - [x] Sign-up form (name, contact) saved to DB
 - [x] Accounts (email + password), separate pages, history with chart, delete my data
@@ -96,8 +96,8 @@ Guests see the landing page (`/`). Everything else needs an account (email + pas
 - Set `GEMINI_API_KEY` in `.env`, or provide separate `STT_API_KEY` and `LLM_API_KEY` values.
 - `AI_MOCK=1` uses a sample review without calling Gemini; leave it empty for real speech recognition and scoring.
 - Gemini receives each recording for transcription. The temporary uploaded audio file is deleted after transcription.
-- The full selected part is reviewed together (one request per part); a full test receives one review for each of its three parts. Invalid JSON is retried, then the configured fallback model is used.
-- Word timings and speech metrics support fluency feedback. Pronunciation is explicitly marked as a less reliable estimate because the prompt model does not assess the recording directly.
+- Full tests receive one review covering Parts 1–3. Invalid JSON is retried, then the configured fallback model is used.
+- Word timings and speech metrics support fluency feedback. A listening pass collects pronunciation evidence before audio deletion. Missing evidence leaves Pronunciation and Overall ungraded.
 - The report includes a criterion scorecard with adjacent band boundaries and evidence. A corrections table shows the quoted phrase, minimal correction, plain-language explanation, speaking cue, and audio timestamp when the quote matches word timings.
 - After the selected session is complete, transcripts, questions and the part review are saved to `attempts`.
 
@@ -130,3 +130,45 @@ Workflow:
 - Run `pytest` before opening a PR.
 - Never commit `.env` or API keys. A new setting goes into `.env.example` with an empty value.
 - `requirements.txt` has exact versions; when you add a library, pin it the same way.
+
+
+## Сверка с преподавателями
+
+Для пробного сравнения пяти опубликованных интервью выполните
+`python -m evaluation.pilot` (из корня, с настроенным API). Скрипт использует
+видео до начала комментария преподавателя. Расшифровка и наблюдения создаются
+из видео, затем передаются оценщику сайта. Результаты с общим баллом канала
+появляются в `evaluation-data/pilot`. Это отдельный пилот с одним опубликованным
+баллом. Полная проверка сайта включает также его собственное распознавание речи.
+
+1. Для набора записей распределите кандидатов разных уровней между calibration и
+   holdout до просмотра баллов. Выбирайте разные голоса и темы в обеих группах.
+   Один кандидат участвует только в одной группе.
+2. Перед полным тестом участник выбирает сохранение копии для преподавателей,
+   проходит все вопросы и скачивает JSON в конце. Храните экспорт в закрытой
+   папке. Исходные записи находятся в файле вместе с ответами и отчётом AI.
+3. Команда `python -m evaluation.compare prepare путь/к/экспорту.json S001 calibration`
+   создаёт папку `evaluation-data/sessions/S001/`. Другой допустимый набор — holdout.
+4. Каждый преподаватель получает только папку material (вопросы и все аудиофрагменты
+   в порядке интервью) и свой файл rater1.json или rater2.json. Преподаватель
+   слушает всю попытку, записывает свой идентификатор и по каждому критерию
+   указывает band, evidence (номер фрагмента, время и наблюдение) и borderline
+   (почему подходит именно этот балл). Результаты возвращаются координатору.
+5. Координатор сверяет с аудио каждую строку verified-transcript.json, исправляет
+   распознавание и ставит verified в true. Первоначальный текст остаётся в ai.json
+   для разбора ошибок распознавания. При расхождении преподаватели согласуют
+   оценки или привлекают третьего преподавателя и заполняют adjudication.json.
+6. `python -m evaluation.compare report calibration` формирует отчёт на примерах
+   для настройки. Зафиксируйте версию промпта и модели до проверки holdout.
+   Соберите отчёт отдельно командой `python -m evaluation.compare report holdout`.
+   Поле within_half — доля оценок с отклонением до половины балла включительно,
+   bias_ai_minus_human — среднее отклонение со знаком, human_MAE — среднее
+   абсолютное расхождение двух преподавателей до согласования. Проверяйте n,
+   missing_ai и pending рядом с результатом. На разных версиях модели или промпта
+   проводите отдельные сравнения.
+
+7. Чтобы сравнить версию промпта с исходной на тех же входных данных, выполните
+   `python -m evaluation.compare rescore calibration` и
+   `python -m evaluation.compare report calibration --rescored`. HTML-таблица
+   и JSON появятся рядом с исходным отчётом. Для отложенного набора используйте
+   holdout после выбора версии. Повторный разбор вызывает API.

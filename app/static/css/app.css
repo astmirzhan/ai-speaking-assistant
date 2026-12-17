@@ -100,6 +100,15 @@
   .logout-form .button { min-height: 38px; padding: 0 14px; font-size: 14px; }
 }
 
+/* Full test: optional copy of recordings for teachers (kept only in the browser tab) */
+.keep-audio { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; max-width: 760px; font-size: 15px; line-height: 1.45; }
+.keep-audio input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--emerald); flex: none; }
+.keep-audio span { color: var(--muted); }
+.export-panel { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 32px 36px; background: var(--light-apricot); }
+.export-panel h3 { margin: 6px 0 8px; font-size: 24px; }
+.export-panel p { margin: 0; max-width: 560px; }
+.export-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 720px) { .export-panel { flex-direction: column; align-items: stretch; padding: 26px 22px; } .export-actions .button { width: 100%; } }
 /* Public info pages: how it works, scoring, FAQ */
 .public-nav .nav-links a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
 .page-hero { padding: 40px 0 64px; max-width: 720px; }

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, inspect, select
+from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, inspect, select, text
 
 from app import auth, main, schema_upgrade
 from app.db import SessionLocal
@@ -205,3 +205,28 @@ def test_schema_upgrade_adds_columns_to_old_attempts_table(tmp_path):
     columns = {c["name"] for c in inspect(engine).get_columns("attempts")}
     assert {"user_id", "practice_session_id"} <= columns
     assert schema_upgrade.upgrade(engine) == []  # second run changes nothing
+
+
+def test_schema_upgrade_makes_band_nullable_and_keeps_rows(tmp_path):
+    from app.db import Base
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'band.db'}")
+    Base.metadata.create_all(engine)
+    with engine.begin() as conn:  # recreate practice_sessions the way the first version did: band NOT NULL
+        conn.execute(text("DROP TABLE practice_sessions"))
+        conn.execute(text(
+            "CREATE TABLE practice_sessions (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),"
+            " mode VARCHAR(10) NOT NULL, part INTEGER, band FLOAT NOT NULL, criteria JSON NOT NULL,"
+            " tags JSON NOT NULL, result JSON NOT NULL, created_at DATETIME NOT NULL)"))
+        conn.execute(text("INSERT INTO users (id, email, password_hash, created_at) VALUES (1, 'a@b.kz', 'x', '2026-12-17')"))
+        conn.execute(text("INSERT INTO practice_sessions VALUES (1, 1, 'part', 1, 6.5, '{}', '[]', '{}', '2026-12-17')"))
+
+    assert "practice_sessions.band nullable" in schema_upgrade.upgrade(engine)
+    band = next(c for c in inspect(engine).get_columns("practice_sessions") if c["name"] == "band")
+    assert band["nullable"]
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT band FROM practice_sessions WHERE id = 1")).scalar() == 6.5
+        conn.execute(text("INSERT INTO practice_sessions VALUES (2, 1, 'full', NULL, NULL, '{}', '[]', '{}', '2026-12-18')"))
+    attempts_fk = inspect(engine).get_foreign_keys("attempts")
+    assert any(fk["referred_table"] == "practice_sessions" for fk in attempts_fk)
+    assert schema_upgrade.upgrade(engine) == []

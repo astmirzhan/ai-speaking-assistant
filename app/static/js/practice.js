@@ -91,6 +91,49 @@ function renderSessionQuestion() {
   consentError.classList.add("hidden");
 }
 
+// Full test only: Bektas's "keep a copy for teachers" option. Audio stays in this tab (never on the server).
+const keepAudioInput = document.getElementById("keep-eval-audio");
+let comparisonClips = null;
+
+function audioDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function exportBundle(report) {
+  const exportButton = document.getElementById("export-eval");
+  exportButton.disabled = true;
+  try {
+    const bundle = { report, answers: await Promise.all(sessionAnswersForExport.map(async (answer, i) => ({
+      ...answer, part: sessionQuestions[i].part, question: report.answers[i].question,
+      audio: await audioDataUrl(comparisonClips[i]),
+    }))) };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "speaking-session.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch {
+    window.alert("Не удалось сохранить записи. Повторите скачивание в этой вкладке.");
+  } finally {
+    exportButton.disabled = false;
+  }
+}
+
+let sessionAnswersForExport = [];
+
+function showExportPanel(report) {
+  document.getElementById("practice-body").classList.add("hidden");
+  document.getElementById("export-panel").classList.remove("hidden");
+  document.getElementById("open-result").href = report.result_url;
+  document.getElementById("export-eval").onclick = () => exportBundle(report);
+}
+
 async function startSession(mode, part = null) {
   const loading = document.getElementById("session-loading");
   try {
@@ -202,6 +245,11 @@ async function transcribeAnswer(audio, mime) {
     }
     if (!response.ok) throw new Error(`Ошибка обработки: ${response.status}`);
     const data = await response.json();
+    if (sessionIndex === 0 && keepAudioInput) {
+      comparisonClips = keepAudioInput.checked ? [] : null;
+      keepAudioInput.disabled = true;
+    }
+    if (comparisonClips) comparisonClips[sessionIndex] = audio;
     sessionAnswers[sessionIndex] = {
       question_id: data.question_id,
       transcript: data.transcript,
@@ -237,8 +285,10 @@ async function finishSession() {
     if (response.status === 401) return goToLogin();
     if (!response.ok) throw new Error(`Не удалось подготовить анализ: ${response.status}`);
     const report = await response.json();
+    sessionAnswersForExport = sessionAnswers;
     sessionAnswers = [];  // saved on the server: leaving the page is safe now
-    window.location.href = report.result_url;
+    if (comparisonClips && comparisonClips.length === sessionQuestions.length) showExportPanel(report);
+    else window.location.href = report.result_url;
   } catch {
     statusEl.textContent = "Не удалось получить анализ. Ответы остались в этой вкладке — попробуй ещё раз.";
     nextAnswerButton.disabled = false;

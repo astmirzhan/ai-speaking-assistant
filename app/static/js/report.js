@@ -6,7 +6,7 @@ function renderReport(report) {
     ? "ПОЛНЫЙ SPEAKING TEST"
     : `ТРЕНИРОВКА PART ${report.part}`;
   document.getElementById("report-answer-count").textContent = `${report.answer_count} ответов`;
-  document.getElementById("session-band").textContent = report.band;
+  document.getElementById("session-band").textContent = report.band ?? "—";
 
   const criteria = document.getElementById("session-criteria");
   criteria.replaceChildren();
@@ -15,14 +15,14 @@ function renderReport(report) {
     const label = document.createElement("span");
     const score = document.createElement("b");
     label.textContent = name;
-    score.textContent = value.toFixed(1);
+    score.textContent = value == null ? "Недостаточно данных" : value.toFixed(1);
     li.append(label, score);
     criteria.append(li);
   }
   const criterionValues = Object.values(report.criteria);
   const meanScore = report.mean_score ?? criterionValues.reduce((sum, value) => sum + value, 0) / criterionValues.length;
   document.getElementById("session-calculation").textContent =
-    `Расчёт: (${criterionValues.map((value) => value.toFixed(1)).join(" + ")}) ÷ ${criterionValues.length} = ${meanScore.toFixed(2)} → Band ${Number(report.band).toFixed(1)}`;
+    report.band == null ? "Общий балл требует оценки всех четырёх критериев." : `Расчёт: (${criterionValues.map((value) => value.toFixed(1)).join(" + ")}) ÷ ${criterionValues.length} = ${meanScore.toFixed(2)} → Band ${Number(report.band).toFixed(1)}`;
 
   const tips = document.getElementById("session-feedback");
   tips.replaceChildren();
@@ -40,7 +40,8 @@ function renderReport(report) {
     const card = document.createElement("article");
     card.className = "part-analysis";
     const heading = document.createElement("h3");
-    heading.textContent = `Part ${part.part} · band ${part.band.toFixed(1)}`;
+    // Older saved reports have one review per part with its own band; new ones have one review for the attempt.
+    heading.textContent = part.part ? `Разбор Part ${part.part}` : "Разбор всей попытки";
     card.append(heading);
     const details = part.details || {};
     const criterionKeys = {
@@ -70,12 +71,12 @@ function renderReport(report) {
     scoreHead.append(scoreHeadRow);
     const scoreBody = document.createElement("tbody");
     for (const [criterion, note] of Object.entries(details.comments || {})) {
-      const band = Number(part.criteria?.[criterionKeys[criterion]] ?? 0);
+      const band = part.criteria?.[criterionKeys[criterion]];
       const row = document.createElement("tr");
       appendTableCell(row, criterionLabels[criterion] || criterion, "criterion-name");
-      appendTableCell(row, band.toFixed(1), "criterion-band");
+      appendTableCell(row, band == null ? "—" : band.toFixed(1), "criterion-band");
       const lowerBand = band > 0 ? (band - 0.5).toFixed(1) : "—";
-      const upperBand = band < 9 ? (band + 0.5).toFixed(1) : "—";
+      const upperBand = band != null && band < 9 ? (band + 0.5).toFixed(1) : "—";
       appendTableCell(row, `${lowerBand} / ${upperBand}`, "criterion-borderline");
       const evidence = document.createElement("td");
       const evidenceText = document.createElement("p");
@@ -121,7 +122,8 @@ function renderReport(report) {
       const correctionBody = document.createElement("tbody");
       for (const correction of details.corrections) {
         const row = document.createElement("tr");
-        const location = `P${part.part}.${correction.question}${correction.timestamp ? ` (${correction.timestamp})` : ""}`;
+        const answerPart = part.part || report.answers[correction.question - 1]?.part;
+        const location = `Part ${answerPart} · вопрос ${correction.question}${correction.timestamp ? ` (${correction.timestamp})` : ""}`;
         appendTableCell(row, location, "correction-location");
         appendTableCell(row, correction.original, "correction-original");
         const fixed = document.createElement("td");
@@ -156,8 +158,11 @@ function renderReport(report) {
     const transcript = document.createElement("p");
     transcript.className = "review-transcript";
     transcript.textContent = answer.transcript;
-    const partAnswerIndex = report.answers.slice(0, index).filter((item) => item.part === answer.part).length;
-    const partDetails = answer.part_review?.details || {};
+    // Older reports stored a review per part (answer.part_review); new ones have one review for all answers.
+    const partAnswerIndex = answer.part_review
+      ? report.answers.slice(0, index).filter((item) => item.part === answer.part).length
+      : index;
+    const partDetails = answer.part_review?.details || report.parts?.[0]?.details || {};
     const answerReview = partDetails.per_answer?.[partAnswerIndex];
     detail.append(summary, question, transcript);
     if (answerReview?.strength) appendLabeledText(detail, "Что получилось", answerReview.strength, "review-note");

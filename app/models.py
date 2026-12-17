@@ -57,7 +57,7 @@ class PracticeSession(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     mode: Mapped[str] = mapped_column(String(10))  # "part" or "full"
     part: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    band: Mapped[float] = mapped_column(Float)
+    band: Mapped[float | None] = mapped_column(Float, nullable=True)  # None when a criterion could not be scored
     criteria: Mapped[dict] = mapped_column(JSONType)  # {"Fluency & Coherence": 6.0, ...}
     tags: Mapped[list] = mapped_column(JSONType, default=list)  # weak-spot tags found in this session
     result: Mapped[dict] = mapped_column(JSONType)  # the full report shown on the result page

@@ -6,6 +6,7 @@ The audio is uploaded to Gemini's temporary file storage and deleted right after
 
 import asyncio
 import re
+from pathlib import Path
 
 import httpx2
 
@@ -52,11 +53,33 @@ async def transcribe_detailed(audio: bytes, content_type: str) -> dict:
             )
             if r.status_code >= 400:
                 raise STTError(f"transcribe HTTP {r.status_code}: {r.text[:300]}")
-            return _parse(r.json())
+            recognized = _parse(r.json())
+            if recognized["text"].strip():
+                recognized["audio_observations"] = await _listen(client, headers, file, mime)
+            return recognized
         except httpx2.RequestError as e:
             raise STTError(f"transcribe network error: {e}") from e
         finally:
             await _delete(client, headers, file["name"])
+
+
+async def _listen(client, headers, file, mime):
+    """Collect audible evidence while the temporary recording is still available."""
+    prompt = (Path(__file__).parent / "prompts" / "listening_prompt.md").read_text(encoding="utf-8")
+    try:
+        response = await client.post(
+            f"{cfg.API_BASE}/v1beta/interactions", headers=headers,
+            json={"model": cfg.AUDIO_MODEL, "store": False, "input": [
+                {"type": "text", "text": prompt},
+                {"type": "audio", "uri": file["uri"], "mime_type": file.get("mimeType", mime)}]},
+        )
+        if response.is_success:
+            note = _parse(response.json())["text"].strip()
+            if note and "INSUFFICIENT" not in note.upper():
+                return note[:2400]
+    except (httpx2.RequestError, ValueError, TypeError, AttributeError):
+        pass
+    return None
 
 
 async def _upload(client, headers: dict, data: bytes, mime: str) -> dict:
@@ -107,7 +130,9 @@ def _parse(data: dict) -> dict:
                                   "end": _secs(a.get("end_offset", 0))})
     text = data.get("output_text") or " ".join(
         c.get("text", "") for s in data.get("steps") or [] for c in s.get("content") or []).strip()
-    return {"text": text, "words": words, "duration": words[-1]["end"] if words else 0.0}
+    raw_words = " ".join(w["word"].strip() for w in words if w["word"].strip())
+    return {"text": raw_words or text, "display_text": text, "words": words,
+            "duration": words[-1]["end"] if words else 0.0}
 
 
 def _mock() -> dict:
@@ -137,11 +162,34 @@ def speech_metrics(stt: dict) -> dict:
     stretched = [w for w in words[:-1] if w["end"] - w["start"] >= cfg.STRETCHED_WORD_SEC]
     silence = sum(g for g in gaps if g >= cfg.HESITATION_SEC)
     events = hes + len(long_p) + len(stretched)
+    pauses_gt_1 = [g for g in gaps if g > 1.0]
+    pauses_gt_2 = [g for g in gaps if g > 2.0]
+    runs = []
+    run = 1 if words else 0
+    for gap in gaps:
+        if gap > 1.0:
+            runs.append(run)
+            run = 1
+        else:
+            run += 1
+    if run:
+        runs.append(run)
+    repeated_words = sum(1 for left, right in zip(toks, toks[1:]) if left == right)
+    repair_markers = len(re.findall(r"\b(?:i mean|sorry|rather)\b", stt.get("text", ""), re.I))
     return {
+        "audio_observations": stt.get("audio_observations"),
+        "pause_intervals": [[round(a["end"], 2), round(b["start"], 2)]
+                            for a, b in zip(words, words[1:]) if b["start"] - a["end"] >= cfg.HESITATION_SEC],
         "duration_sec": round(dur, 1),
         "word_count": len(toks),
         "words_per_minute": round(len(toks) / dur * 60, 1) if dur else None,
+        "speech_rate_wpm": round(len(words) / span * 60, 1) if span else None,
         "filler_words": sum(1 for t in toks if t in cfg.FILLERS),
+        "filler_rate_per_100_words": round(100 * sum(t in cfg.FILLERS for t in toks) / len(toks), 1) if toks else None,
+        "pause_count_gt_1s": len(pauses_gt_1),
+        "pause_count_gt_2s": len(pauses_gt_2),
+        "mean_run_words": round(sum(runs) / len(runs), 1) if runs else None,
+        "self_correction_signals": repeated_words + repair_markers,
         "hesitation_pauses": hes,
         "long_pauses": len(long_p),
         "stretched_words": len(stretched),

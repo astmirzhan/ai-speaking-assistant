@@ -53,7 +53,7 @@
       <a class="recent-item ticket" href="/results/{{ s.id }}">
         <span class="recent-mode">{{ mode_label(s.mode, s.part) }}</span>
         <span class="recent-date">{{ s.created_at | local('%d.%m.%Y %H:%M') }}</span>
-        <strong class="recent-band">{{ '%.1f' % s.band }}</strong>
+        <strong class="recent-band">{{ '%.1f' % s.band if s.band is not none else '—' }}</strong>
       </a>
       {% endfor %}
     </div>

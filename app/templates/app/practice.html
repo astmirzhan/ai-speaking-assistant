@@ -12,6 +12,9 @@
     {% if limit_left == 0 %}
     <p class="form-error" role="alert">На сегодня лимит тренировок исчерпан. Возвращайтесь завтра.</p>
     {% endif %}
+    {% if mode == 'full' %}
+    <label class="keep-audio"><input type="checkbox" id="keep-eval-audio"> Сохранить копию всех ответов в этой вкладке для скачивания и проверки преподавателями <span>(отметь до первого ответа)</span></label>
+    {% endif %}
     <p class="session-loading" id="session-loading">Готовлю вопросы…</p>
     <div class="practice-wrap hidden" id="practice-body">
       <article class="practice-ticket ticket ticket-notched" id="question-block" data-question-id="">
@@ -38,9 +41,9 @@
           <div class="record-consent">
             <label class="consent-choice" for="record-consent">
               <input id="record-consent" name="record-consent" type="checkbox" aria-describedby="record-consent-details" data-save-consent="1">
-              <span>Я согласен(на) отправить свою запись на сервер для обработки ответа.</span>
+              <span>Я согласен(а) на обработку моей голосовой записи и данных ответа.</span>
             </label>
-            <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер и в Gemini для распознавания речи, затем аудиофайл удаляется. После завершения тренировки текст ответов, вопросы и AI-разбор сохраняются в вашем аккаунте. Записывайте только свой голос.</p>
+            <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер и внешний сервис для распознавания речи и анализа произношения; временный аудиофайл удаляется после обработки. После завершения тренировки в вашем аккаунте сохраняются вопросы, текст ответов и разбор. Согласие можно отозвать в профиле. Записывайте только свой голос.</p>
           </div>
           {% endif %}
           <p class="consent-error hidden" id="record-consent-error" role="alert">Чтобы начать запись, подтвердите согласие.</p>
@@ -52,6 +55,13 @@
         </div>
       </article>
     </div>
+    <article class="export-panel ticket ticket-notched hidden" id="export-panel">
+      <div><p class="ticket-topline">АНАЛИЗ ГОТОВ</p><h3>Записи сохранены в этой вкладке</h3><p>Скачай их вместе с отчётом для сверки с преподавателем, затем открой результат. После ухода со страницы записи пропадут.</p></div>
+      <div class="export-actions">
+        <button type="button" class="button button-outline" id="export-eval">Скачать записи и отчёт для сверки</button>
+        <a class="button button-apricot" id="open-result" href="/history">Открыть результат</a>
+      </div>
+    </article>
   </div>
 </section>
 {% endblock %}

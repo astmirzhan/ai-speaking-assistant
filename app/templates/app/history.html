@@ -48,7 +48,7 @@
           <tr>
             <td>{{ s.created_at | local('%d.%m.%Y %H:%M') }}</td>
             <td>{{ mode_label(s.mode, s.part) }}</td>
-            <td><b>{{ '%.1f' % s.band }}</b></td>
+            <td><b>{{ '%.1f' % s.band if s.band is not none else '—' }}</b></td>
             {% for key in ["Fluency & Coherence", "Lexical Resource", "Grammatical Range & Accuracy", "Pronunciation"] %}
             <td>{{ '%.1f' % s.criteria[key] if s.criteria.get(key) is not none else '—' }}</td>
             {% endfor %}
