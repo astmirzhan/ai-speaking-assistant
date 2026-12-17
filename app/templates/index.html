@@ -88,9 +88,9 @@
             <div class="record-consent">
               <label class="consent-choice" for="record-consent">
                 <input id="record-consent" name="record-consent" type="checkbox" aria-describedby="record-consent-details">
-                <span>Я согласен(а) отправить свою запись на сервер для обработки ответа.</span>
+                <span>Я согласен(а) на обработку моей голосовой записи и данных ответа.</span>
               </label>
-              <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер и в Gemini для распознавания речи, затем аудиофайл удаляется из временного хранилища Gemini. После завершения выбранной части текст ответов, вопросы и AI-разбор сохраняются в базе проекта. Записывайте только свой голос.</p>
+              <p class="consent-details" id="record-consent-details">Запись до 2 минут отправляется на сервер и внешний сервис для распознавания речи и анализа произношения; временный аудиофайл удаляется после обработки. После завершения выбранной части в базе проекта сохраняются вопросы, текст ответов и разбор. Согласие сохранится в этом браузере; сняв отметку, вы отзовёте его для следующих записей. Записывайте только свой голос.</p>
               <p class="consent-error hidden" id="record-consent-error" role="alert">Чтобы начать запись, подтвердите согласие.</p>
             </div>
             <p class="timer" id="timer">00:00</p>
@@ -117,9 +117,10 @@
         </article>
         <div class="session-feedback"><h3>Советы</h3><ul id="session-feedback"></ul></div>
       </div>
+      <button type="button" class="button hidden" id="export-eval">Скачать записи и отчёт для сверки</button>
       <p class="band-calculation" id="session-calculation"></p>
       <div class="answer-review"><h3>Ответы тренировки</h3><div id="session-answers"></div></div>
-      <div class="answer-review"><h3>Разбор по частям</h3><div id="session-parts"></div></div>
+      <div class="answer-review"><h3>Оценка по критериям</h3><div id="session-parts"></div></div>
       <a class="button button-apricot" href="#parts" id="new-session">Выбрать формат тренировки</a>
     </div>
   </section>
@@ -185,6 +186,7 @@
       </div>
       <article class="full-exam-ticket ticket ticket-notched">
         <div><p class="ticket-topline">ПОЛНЫЙ SPEAKING TEST</p><h3>Все три части подряд</h3><p>Ответь на все вопросы и получи общий анализ в конце</p></div>
+        <label><input type="checkbox" id="keep-eval-audio"> Сохранить копию всех ответов в этой вкладке для скачивания и проверки преподавателями</label>
         <button class="button button-apricot" id="start-full-exam" type="button">Пройти полный тест</button>
       </article>
     </div>

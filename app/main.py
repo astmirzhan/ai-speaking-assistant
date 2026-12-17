@@ -100,19 +100,20 @@ def correction_timestamp(quote: str, word_timings: list) -> str | None:
     spoken = [parts[0] if parts else "" for parts in spoken]
     if not target or len(target) > len(spoken):
         return None
-    for start in range(len(spoken) - len(target) + 1):
-        if spoken[start:start + len(target)] != target:
-            continue
-        first = timed_words[start].get("start")
-        last = timed_words[start + len(target) - 1].get("end")
-        if first is None or last is None:
-            return None
-        def fmt(seconds: float) -> str:
-            seconds = max(0, int(float(seconds)))
-            return f"{seconds // 60:02d}:{seconds % 60:02d}"
-        left, right = fmt(first), fmt(last)
-        return left if left == right else f"{left}–{right}"
-    return None
+    matches = [i for i in range(len(spoken) - len(target) + 1) if spoken[i:i + len(target)] == target]
+    if len(matches) != 1:
+        return None
+    start = matches[0]
+    first = timed_words[start].get("start")
+    last = timed_words[start + len(target) - 1].get("end")
+    if first is None or last is None:
+        return None
+
+    def fmt(seconds: float) -> str:
+        seconds = max(0, int(float(seconds)))
+        return f"{seconds // 60:02d}:{seconds % 60:02d}"
+    left, right = fmt(first), fmt(last)
+    return left if left == right else f"{left}–{right}"
 
 
 @app.post("/api/session/transcribe")
@@ -164,63 +165,39 @@ async def analyze_session(payload: SessionAnalysisIn, db: Session = Depends(get_
     if actual_parts != expected_parts:
         raise HTTPException(422, "Answers do not match the selected session")
 
-    from app.services.scoring import CRITERIA, overall_band
-    part_reviews = []
+    full = payload.mode == "full"
+    prompts = [question_prompt(q) for q in questions]
+    if full:
+        prompts = [f"Part {q['part']}: {prompt}" for q, prompt in zip(questions, prompts)]
     try:
-        for part_number in sorted(set(actual_parts)):
-            indexes = [i for i, question in enumerate(questions) if question["part"] == part_number]
-            result = await scoring.score_part(
-                [question_prompt(questions[i]) for i in indexes],
-                [answers[i].transcript.strip() for i in indexes],
-                part=part_number,
-                metrics=[answers[i].metrics for i in indexes],
-            )
-            for correction in result["details"].get("corrections", []):
-                local_index = correction.get("question", 0) - 1
-                if 0 <= local_index < len(indexes):
-                    correction["timestamp"] = correction_timestamp(
-                        correction.get("original", ""), answers[indexes[local_index]].word_timings
-                    )
-            part_reviews.append({"part": part_number, **result})
+        result = await scoring.score_part(prompts, [a.transcript.strip() for a in answers],
+                                          part=payload.part or 0, metrics=[a.metrics for a in answers])
+        for correction in result["details"].get("corrections", []):
+            answer = answers[correction["question"] - 1]
+            correction["timestamp"] = correction_timestamp(correction["original"], answer.word_timings)
     except scoring.ScoringError as e:
         logger.warning("session scoring failed: %s", e)
         raise HTTPException(502, "Не удалось разобрать ответы. Попробуйте ещё раз чуть позже.") from e
 
-    reviews_by_part = {item["part"]: item for item in part_reviews}
-    scored_answers = []
-    rows = []
-    for answer, question in zip(answers, questions):
-        part_review = reviews_by_part[question["part"]]
-        scored_answers.append({
-            "question_id": answer.question_id,
-            "part": question["part"],
-            "question": question["text"],
-            "transcript": answer.transcript.strip(),
-            "metrics": answer.metrics,
-            "part_review": part_review,
-        })
-        rows.append(Attempt(question_id=answer.question_id, question=question["text"],
-                            transcript=answer.transcript.strip(), score_json=part_review))
-
-    criteria = {
-        name: round(sum(item["criteria"][name] for item in part_reviews) / len(part_reviews) * 2) / 2
-        for name in CRITERIA
-    }
-    feedback = list(dict.fromkeys(
-        f"Part {item['part']}: {tip}" for item in part_reviews for tip in item["feedback"]
-    ))[:8]
-    mean_score = sum(criteria.values()) / len(CRITERIA)
+    review = {"part": payload.part, **result}
+    scored_answers = [{"question_id": a.question_id, "part": q["part"], "question": prompt,
+                       "transcript": a.transcript.strip(), "metrics": a.metrics}
+                      for a, q, prompt in zip(answers, questions, prompts)]
+    rows = [Attempt(question_id=a.question_id, question=prompt, transcript=a.transcript.strip(),
+                    score_json=review) for a, prompt in zip(answers, prompts)]
+    criteria = result["criteria"]
+    mean_score = sum(criteria.values()) / len(criteria) if result["band"] is not None else None
     await run_in_threadpool(save_attempts, db, rows)
     return {
         "mode": payload.mode,
         "part": payload.part,
         "answer_count": len(scored_answers),
-        "band": overall_band(criteria),
+        "band": result["band"],
         "mean_score": mean_score,
         "criteria": criteria,
-        "feedback": feedback,
+        "feedback": result["feedback"],
         "answers": scored_answers,
-        "parts": part_reviews,
+        "parts": [review],
         "disclaimer": scoring.DISCLAIMER,
     }
 

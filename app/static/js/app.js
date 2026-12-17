@@ -10,6 +10,7 @@ const reportSection = document.getElementById("session-report");
 const nextAnswerButton = document.getElementById("next-answer");
 
 const MAX_SECONDS = 120;
+const CONSENT_STORAGE_KEY = "ieltsRecordingConsentV2";
 let recorder = null;
 let stream = null;
 let chunks = [];
@@ -22,6 +23,36 @@ let sessionQuestions = [];
 let sessionIndex = 0;
 let sessionAnswers = [];
 let transcribing = false;
+let comparisonClips = null;
+const exportButton = document.getElementById("export-eval");
+
+function audioDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function loadRecordingConsent() {
+  try {
+    consentInput.checked = localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted";
+  } catch {
+    // If browser storage is unavailable, the user can still consent for this page visit.
+  }
+}
+
+function saveRecordingConsent(accepted) {
+  try {
+    if (accepted) localStorage.setItem(CONSENT_STORAGE_KEY, "accepted");
+    else localStorage.removeItem(CONSENT_STORAGE_KEY);
+  } catch {
+    // Consent remains usable for this page visit if browser storage is unavailable.
+  }
+}
+
+loadRecordingConsent();
 
 function formatTime(value) {
   return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
@@ -100,6 +131,8 @@ async function startSession(mode, part = null) {
     const response = await fetch(`/api/session/questions?${params}`);
     if (!response.ok) throw new Error("Не удалось подготовить вопросы");
     const data = await response.json();
+    comparisonClips = mode === "full" && document.getElementById("keep-eval-audio").checked ? [] : null;
+    exportButton.onclick = null;
     sessionMode = data.mode;
     sessionPart = data.part;
     sessionQuestions = data.questions;
@@ -202,6 +235,7 @@ async function transcribeAnswer(audio, mime) {
     const response = await fetch("/api/session/transcribe", { method: "POST", body: form });
     if (!response.ok) throw new Error(`Ошибка обработки: ${response.status}`);
     const data = await response.json();
+    if (comparisonClips) comparisonClips[sessionIndex] = audio;
     sessionAnswers[sessionIndex] = {
       question_id: data.question_id,
       transcript: data.transcript,
@@ -222,6 +256,26 @@ async function transcribeAnswer(audio, mime) {
 }
 
 function renderReport(report) {
+  exportButton.classList.toggle("hidden", !comparisonClips);
+  exportButton.onclick = async () => {
+    exportButton.disabled = true;
+    try {
+      const bundle = {report, answers: await Promise.all(sessionAnswers.map(async (answer, i) => ({
+        ...answer, part: sessionQuestions[i].part, question: report.answers[i].question,
+        audio: await audioDataUrl(comparisonClips[i]),
+      })))};
+      const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], {type: "application/json"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "speaking-session.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      window.alert("Не удалось сохранить записи. Повторите скачивание в этой вкладке.");
+    } finally {
+      exportButton.disabled = false;
+    }
+  };
   document.getElementById("report-title").textContent = report.mode === "full"
     ? "Итоговый отчёт по Speaking"
     : `Отчёт по Part ${report.part}`;
@@ -229,7 +283,7 @@ function renderReport(report) {
     ? "ПОЛНЫЙ SPEAKING TEST"
     : `ТРЕНИРОВКА PART ${report.part}`;
   document.getElementById("report-answer-count").textContent = `${report.answer_count} ответов`;
-  document.getElementById("session-band").textContent = report.band;
+  document.getElementById("session-band").textContent = report.band ?? "—";
 
   const criteria = document.getElementById("session-criteria");
   criteria.replaceChildren();
@@ -238,14 +292,14 @@ function renderReport(report) {
     const label = document.createElement("span");
     const score = document.createElement("b");
     label.textContent = name;
-    score.textContent = value.toFixed(1);
+    score.textContent = value == null ? "Недостаточно данных" : value.toFixed(1);
     li.append(label, score);
     criteria.append(li);
   }
   const criterionValues = Object.values(report.criteria);
   const meanScore = report.mean_score ?? criterionValues.reduce((sum, value) => sum + value, 0) / criterionValues.length;
   document.getElementById("session-calculation").textContent =
-    `Расчёт: (${criterionValues.map((value) => value.toFixed(1)).join(" + ")}) ÷ ${criterionValues.length} = ${meanScore.toFixed(2)} → Band ${Number(report.band).toFixed(1)}`;
+    report.band == null ? "Общий балл требует оценки всех четырёх критериев." : `Расчёт: (${criterionValues.map((value) => value.toFixed(1)).join(" + ")}) ÷ ${criterionValues.length} = ${meanScore.toFixed(2)} → Band ${Number(report.band).toFixed(1)}`;
 
   const tips = document.getElementById("session-feedback");
   tips.replaceChildren();
@@ -263,7 +317,7 @@ function renderReport(report) {
     const card = document.createElement("article");
     card.className = "part-analysis";
     const heading = document.createElement("h3");
-    heading.textContent = `Part ${part.part} · band ${part.band.toFixed(1)}`;
+    heading.textContent = part.part ? `Разбор Part ${part.part}` : "Разбор всей попытки";
     card.append(heading);
     const details = part.details || {};
     const criterionKeys = {
@@ -293,12 +347,12 @@ function renderReport(report) {
     scoreHead.append(scoreHeadRow);
     const scoreBody = document.createElement("tbody");
     for (const [criterion, note] of Object.entries(details.comments || {})) {
-      const band = Number(part.criteria?.[criterionKeys[criterion]] ?? 0);
+      const band = part.criteria?.[criterionKeys[criterion]];
       const row = document.createElement("tr");
       appendTableCell(row, criterionLabels[criterion] || criterion, "criterion-name");
-      appendTableCell(row, band.toFixed(1), "criterion-band");
+      appendTableCell(row, band?.toFixed(1), "criterion-band");
       const lowerBand = band > 0 ? (band - 0.5).toFixed(1) : "—";
-      const upperBand = band < 9 ? (band + 0.5).toFixed(1) : "—";
+      const upperBand = band != null && band < 9 ? (band + 0.5).toFixed(1) : "—";
       appendTableCell(row, `${lowerBand} / ${upperBand}`, "criterion-borderline");
       const evidence = document.createElement("td");
       const evidenceText = document.createElement("p");
@@ -344,7 +398,7 @@ function renderReport(report) {
       const correctionBody = document.createElement("tbody");
       for (const correction of details.corrections) {
         const row = document.createElement("tr");
-        const location = `P${part.part}.${correction.question}${correction.timestamp ? ` (${correction.timestamp})` : ""}`;
+        const location = `Part ${report.answers[correction.question - 1].part} · вопрос ${correction.question}${correction.timestamp ? ` (${correction.timestamp})` : ""}`;
         appendTableCell(row, location, "correction-location");
         appendTableCell(row, correction.original, "correction-original");
         const fixed = document.createElement("td");
@@ -379,8 +433,8 @@ function renderReport(report) {
     const transcript = document.createElement("p");
     transcript.className = "review-transcript";
     transcript.textContent = answer.transcript;
-    const partAnswerIndex = report.answers.slice(0, index).filter((item) => item.part === answer.part).length;
-    const partDetails = answer.part_review?.details || {};
+    const partAnswerIndex = index;
+    const partDetails = report.parts[0]?.details || {};
     const answerReview = partDetails.per_answer?.[partAnswerIndex];
     detail.append(summary, question, transcript);
     if (answerReview?.strength) appendLabeledText(detail, "Что получилось", answerReview.strength, "review-note");
@@ -451,6 +505,7 @@ recordBtn.addEventListener("click", () => {
 });
 
 consentInput.addEventListener("change", () => {
+  saveRecordingConsent(consentInput.checked);
   consentError.classList.add("hidden");
   if (!consentInput.checked && recorder?.state === "recording") {
     consentRevokedDuringRecording = true;

@@ -1,12 +1,15 @@
-"""IELTS Speaking scoring with an LLM (Gemini 3.8 Flash, fallback Gemini 3.5 Flash Lite).
+"""IELTS Speaking scoring with an LLM configured in ai_config.
 
 The examiner prompt lives in app/services/prompts/examiner_prompt.md (edit it without touching code).
 The model answers in a fixed JSON schema; on invalid JSON we retry once, then try the fallback model.
 """
 
+import hashlib
+import asyncio
 import json
 import math
 import re
+from statistics import median
 from pathlib import Path
 
 import httpx2
@@ -23,8 +26,9 @@ CRITERIA = (
 _KEYS = dict(zip(("fluency_coherence", "lexical_resource", "grammar", "pronunciation"), CRITERIA))
 
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "examiner_prompt.md"
-DISCLAIMER = ("Оценка ориентировочная. Pronunciation оценивается по косвенным признакам "
-              "(распознавание и темп речи) и наименее надёжна.")
+AUDIT_FILE = Path(__file__).resolve().parent / "prompts" / "audit_prompt.md"
+SEGMENT_FILE = Path(__file__).resolve().parent / "prompts" / "segment_prompt.md"
+DISCLAIMER = "Учебная оценка IELTS Speaking. Для оценки произношения используются наблюдения по звучанию записи."
 
 
 class ScoringError(Exception):
@@ -38,23 +42,7 @@ async def score(question: str, transcript: str, *, part: int = 1, metrics: dict 
     {"band": 6.5, "criteria": {<one of CRITERIA>: 0-9 in steps of 0.5}, "feedback": [str, ...]}
     plus "details" (the full review, see prompts/examiner_prompt.md), "model" and "approximate".
     """
-    metrics = metrics or {}
-    if cfg.AI_MOCK:
-        review, model = _mock_review(), "mock"
-    else:
-        review, model = await _ask_llm([question], [transcript], part, [metrics])
-    _add_metric_tags(review, metrics, part)
-
-    criteria = {_KEYS[k]: float(v) for k, v in review["scores"].items() if k in _KEYS}
-    return {
-        "band": overall_band(criteria),
-        "criteria": criteria,
-        "feedback": _feedback(review),
-        "details": review,
-        "model": model,
-        "approximate": model not in (cfg.LLM_MODEL, "mock"),
-        "disclaimer": DISCLAIMER,
-    }
+    return await score_part([question], [transcript], part=part, metrics=[metrics or {}])
 
 
 async def score_part(questions: list[str], transcripts: list[str], *, part: int,
@@ -68,24 +56,165 @@ async def score_part(questions: list[str], transcripts: list[str], *, part: int,
     if cfg.AI_MOCK:
         review, model = _mock_review_for_count(len(questions)), "mock"
     else:
-        review, model = await _ask_llm(questions, transcripts, part, metrics)
-    _add_part_metric_tags(review, metrics, part)
-    criteria = {_KEYS[k]: float(v) for k, v in review["scores"].items() if k in _KEYS}
+        audit_error = None
+        try:
+            audit = await _ask_audit(transcripts)
+        except (ScoringError, httpx2.RequestError, ValueError, KeyError, TypeError, AttributeError) as error:
+            audit = None
+            audit_error = type(error).__name__
+        review, model = await _ask_llm(questions, transcripts, part, metrics, audit)
+        review["audit"] = audit
+        review["audit_status"] = "complete" if audit else "unavailable"
+        if audit_error:
+            review["audit_error_type"] = audit_error
+        if audit:
+            _apply_audit_caps(review, audit)
+        _ground_corrections(review, transcripts)
+    if not cfg.AI_MOCK and not all(m.get("audio_observations") for m in metrics):
+        review["scores"]["pronunciation"] = None
+        review["comments"]["pronunciation"] = {
+            "comment": "Недостаточно данных о звучании записи.", "borderline": "Оценка недоступна."}
+        review["corrections"] = [c for c in review["corrections"] if c["criterion"] != "pronunciation"]
+    criteria = {_KEYS[k]: (float(v) if v is not None else None) for k, v in review["scores"].items() if k in _KEYS}
+    review["overall"] = overall_band(criteria)
     return {
-        "band": overall_band(criteria),
+        "band": review["overall"],
         "criteria": criteria,
         "feedback": _feedback(review),
         "details": review,
         "model": model,
+        "prompt_sha256": hashlib.sha256(PROMPT_FILE.read_bytes()).hexdigest(),
         "approximate": model not in (cfg.LLM_MODEL, "mock"),
+        "score_spread": review.get("score_spread", {}),
+        "score_disagreement": review.get("score_disagreement", False),
         "disclaimer": DISCLAIMER,
     }
 
 
-def overall_band(criteria: dict[str, float]) -> float:
+def overall_band(criteria: dict[str, float | None]) -> float | None:
     """Mean of the four criteria rounded the IELTS way: .25 rounds up to .5, .75 up to the next band."""
+    if any(criteria.get(name) is None for name in CRITERIA):
+        return None
     mean = sum(criteria[name] for name in CRITERIA) / len(CRITERIA)
     return math.floor(mean * 2 + 0.5) / 2
+
+
+def _ground_corrections(review: dict, transcripts: list[str]) -> None:
+    """Display corrections only when their quoted words occur in the named answer."""
+    def normalized(text):
+        return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)?", text.lower().replace("’", "'")))
+
+    grounded = []
+    for correction in review["corrections"]:
+        quote = normalized(correction["original"])
+        answer = normalized(transcripts[correction["question"] - 1])
+        if quote and f" {quote} " in f" {answer} ":
+            grounded.append(correction)
+    review["unverified_corrections_count"] = len(review["corrections"]) - len(grounded)
+    review["corrections"] = grounded
+
+
+def _sentence_units(transcripts: list[str]) -> list[dict]:
+    units = []
+    for question, transcript in enumerate(transcripts, 1):
+        segments = [part.strip() for part in re.split(r"(?<=[.!?])\s+", transcript) if part.strip()]
+        for number, segment in enumerate(segments, 1):
+            units.append({"id": f"Q{question}.S{number}", "text": segment})
+    return units
+
+
+async def _segment_raw(client, transcripts: list[str]) -> list[dict]:
+    """Segment punctuation-free verbatim STT without allowing the model to edit words."""
+    payload = [{"question": i, "text": text} for i, text in enumerate(transcripts, 1)]
+    data = _parse_json(await _call(client, cfg.LLM_MODEL,
+                                  SEGMENT_FILE.read_text(encoding="utf-8"),
+                                  json.dumps(payload, ensure_ascii=False), max_tokens=9000))
+    answers = data.get("answers")
+    if not isinstance(answers, list) or len(answers) != len(transcripts):
+        raise ScoringError("Sentence segmentation omitted an answer")
+    units = []
+    for question, (answer, original) in enumerate(zip(answers, transcripts), 1):
+        spans = answer.get("sentences") if isinstance(answer, dict) else None
+        if not isinstance(answer, dict) or answer.get("question") != question or not isinstance(spans, list) or not spans \
+                or not all(isinstance(span, str) and span.strip() for span in spans):
+            raise ScoringError("Invalid sentence segmentation")
+        def words(text):
+            return re.findall(r"[a-z0-9]+(?:['’][a-z0-9]+)?", text.casefold())
+        if [word for span in spans for word in words(span)] != words(original):
+            raise ScoringError("Sentence segmentation changed the verbatim words")
+        units.extend({"id": f"Q{question}.S{number}", "text": span.strip()}
+                     for number, span in enumerate(spans, 1))
+    return units
+
+
+async def _ask_audit(transcripts: list[str]) -> dict:
+    system = AUDIT_FILE.read_text(encoding="utf-8")
+    async with httpx2.AsyncClient(timeout=cfg.LLM_TIMEOUT) as client:
+        if all(not re.search(r"[.!?]", text) for text in transcripts) and any(
+                len(re.findall(r"[a-z']+", text.casefold())) > 20 for text in transcripts):
+            units = await _segment_raw(client, transcripts)
+        else:
+            units = _sentence_units(transcripts)
+        user = json.dumps(units, ensure_ascii=False)
+        data = _parse_json(await _call(client, cfg.LLM_MODEL, system, user, max_tokens=12000))
+    rows = data.get("sentences")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows) or \
+            [row.get("id") for row in rows] != [unit["id"] for unit in units]:
+        raise ScoringError("Grammar audit omitted or reordered speech units")
+    errors = 0
+    clean = 0
+    complex_count = 0
+    unverified_grammar = 0
+    for unit, row in zip(units, rows):
+        if not isinstance(row.get("errors"), list):
+            raise ScoringError("Grammar audit has missing error list")
+        grounded_errors = []
+        for error in row["errors"]:
+            if not isinstance(error, dict) or not error.get("span") or not error.get("rule") \
+                    or error["span"].lower().strip("“”‘’\"'., ") not in unit["text"].lower():
+                unverified_grammar += 1
+                continue
+            grounded_errors.append(error)
+        row["errors"] = grounded_errors
+        errors += len(row["errors"])
+        clean += not row["errors"]
+        complex_count += bool(row.get("complex"))
+    total_words = sum(len(re.findall(r"[a-z']+", t.lower())) for t in transcripts)
+    less_common = data.get("less_common") or []
+    collocations = data.get("collocation_errors") or []
+    if not isinstance(less_common, list) or not isinstance(collocations, list):
+        raise ScoringError("Invalid lexical audit")
+    def grounded(items):
+        return [item for item in items if isinstance(item, dict) and
+                type(item.get("question")) is int and 1 <= item["question"] <= len(transcripts)
+                and isinstance(item.get("phrase"), str) and
+                item["phrase"].casefold() in transcripts[item["question"] - 1].casefold()]
+    valid_less_common = grounded(less_common)
+    valid_collocations = grounded(collocations)
+    return {"sentences": rows, "sentence_count": len(rows), "grammar_error_count": errors,
+            "unverified_grammar_count": unverified_grammar,
+            "error_free_sentence_ratio": round(clean / len(rows), 3) if rows else None,
+            "complex_sentence_count": complex_count, "less_common": valid_less_common,
+            "less_common_per_100_words": round(100 * len(valid_less_common) / total_words, 2) if total_words else None,
+            "unverified_lexical_count": len(less_common) + len(collocations) -
+                                        len(valid_less_common) - len(valid_collocations),
+            "collocation_errors": valid_collocations, "collocation_error_count": len(valid_collocations)}
+
+
+def _apply_audit_caps(review: dict, audit: dict) -> None:
+    ratio = audit["error_free_sentence_ratio"]
+    if ratio is None or audit["sentence_count"] < 8:
+        return
+    cap = 5.5 if ratio < .4 else 6.0 if ratio < .6 else 6.5 if ratio < .75 else None
+    if cap is not None and review["scores"]["grammar"] > cap:
+        review["scores"]["grammar"] = cap
+        review["comments"]["grammar"]["comment"] += (
+            f" Проверка предложений: {audit['sentence_count']} единиц речи, "
+            f"{audit['grammar_error_count']} отмеченных ошибок, "
+            f"{ratio:.0%} без ошибок. Верхняя граница оценки {cap:.1f}.")
+        review["comments"]["grammar"]["borderline"] = (
+            f"Доля безошибочных единиц речи {ratio:.0%} из {audit['sentence_count']}; "
+            f"применена верхняя граница {cap:.1f} для тренировочной оценки.")
 
 
 # ---------- LLM call ----------
@@ -98,20 +227,21 @@ def _user_message(questions: list[str], transcripts: list[str], part: int, metri
     total_duration = sum(float(m.get("duration_sec") or 0) for m in metrics)
     total_words = sum(int(m.get("word_count") or 0) for m in metrics)
     total_events = sum(int(m.get("hesitation_events") or 0) for m in metrics)
-    whole = {"duration_sec": round(total_duration, 1), "word_count": total_words,
+    whole = {"duration_sec": round(total_duration, 1) if total_duration else None, "word_count": total_words or None,
              "words_per_minute": round(total_words / total_duration * 60, 1) if total_duration else None,
-             "hesitation_events": total_events,
+             "hesitation_events": total_events if all("hesitation_events" in m for m in metrics) else None,
              "hesitations_per_minute": round(total_events / total_duration * 60, 1) if total_duration else None,
              "per_answer": metrics}
-    return (f"Exam part: Part {part}\nNumber of answers: {len(questions)}\n\n"
+    scope = f"Part {part}" if part else "Full test, Parts 1–3"
+    return (f"Exam scope: {scope}\nNumber of answers: {len(questions)}\n\n"
             + "\n\n".join(answers)
             + f"\n\nWhole part metrics: {json.dumps(whole, ensure_ascii=False)}")
 
 
-async def _call(client, model: str, system: str, user: str) -> str:
+async def _call(client, model: str, system: str, user: str, *, max_tokens: int = 6000) -> str:
     url = f"{cfg.API_BASE}/v1beta/openai/chat/completions"
     headers = {"Authorization": f"Bearer {cfg.LLM_API_KEY}"}
-    body = {"model": model, "temperature": 0.2, "max_tokens": 6000,
+    body = {"model": model, "temperature": 0, "max_tokens": max_tokens,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": {"type": "json_object"}, "reasoning_effort": "low"}
     r = await client.post(url, headers=headers, json=body)
@@ -125,24 +255,47 @@ async def _call(client, model: str, system: str, user: str) -> str:
 
 
 async def _ask_llm(questions: list[str], transcripts: list[str], part: int,
-                   metrics: list[dict]) -> tuple[dict, str]:
+                   metrics: list[dict], audit: dict | None = None) -> tuple[dict, str]:
     if not cfg.LLM_API_KEY:
         raise ScoringError("LLM_API_KEY is not set")
     system = PROMPT_FILE.read_text(encoding="utf-8")
     user = _user_message(questions, transcripts, part, metrics)
+    if audit:
+        summary = {key: audit[key] for key in (
+            "sentence_count", "grammar_error_count", "error_free_sentence_ratio",
+            "complex_sentence_count", "less_common_per_100_words", "collocation_error_count")}
+        user += "\n\nVerified transcript audit counts: " + json.dumps(summary)
     errors = []
     models = [cfg.LLM_MODEL] + ([cfg.LLM_FALLBACK_MODEL] if cfg.LLM_FALLBACK_MODEL else [])
     async with httpx2.AsyncClient(timeout=cfg.LLM_TIMEOUT) as client:
         for model in models:
-            for _ in range(2):  # one retry on invalid JSON
-                try:
-                    review = _parse_json(await _call(client, model, system, user))
-                    problems = validate(review, n_answers=len(questions))
-                    if not problems:
-                        return review, model
-                    errors.append(f"{model}: {'; '.join(problems)[:300]}")
-                except (ScoringError, httpx2.RequestError, ValueError, KeyError) as e:
-                    errors.append(f"{model}: {type(e).__name__}: {str(e)[:300]}")
+            async def one_review() -> dict:
+                last_error = None
+                for _ in range(2):
+                    try:
+                        review = _parse_json(await _call(client, model, system, user))
+                        problems = validate(review, n_answers=len(questions))
+                        if not problems:
+                            return review
+                        last_error = "; ".join(problems)[:300]
+                    except (ScoringError, httpx2.RequestError, ValueError, KeyError) as error:
+                        last_error = f"{type(error).__name__}: {str(error)[:300]}"
+                raise ScoringError(last_error or "invalid review")
+
+            try:
+                reviews = await asyncio.gather(*(one_review() for _ in range(3)))
+                score_keys = tuple(_KEYS)
+                medians = {key: median(r["scores"][key] for r in reviews) for key in score_keys}
+                spread = {key: max(r["scores"][key] for r in reviews) -
+                               min(r["scores"][key] for r in reviews) for key in score_keys}
+                review = min(reviews, key=lambda item: sum(
+                    abs(item["scores"][key] - medians[key]) for key in score_keys))
+                review["scores"] = medians
+                review["score_spread"] = spread
+                review["score_disagreement"] = any(value > 0.5 for value in spread.values())
+                return review, model
+            except ScoringError as error:
+                errors.append(f"{model}: {error}")
     raise ScoringError(" | ".join(errors))
 
 
@@ -160,7 +313,7 @@ def validate(r: dict, n_answers: int = 1) -> list[str]:
         return ["no scores"]
     for k in _KEYS:
         v = sc.get(k)
-        if not isinstance(v, (int, float)) or not 0 <= v <= 9 or (v * 2) % 1:
+        if not (k == "pronunciation" and v is None) and (type(v) not in (int, float) or not 0 <= v <= 9 or (v * 2) % 1):
             errs.append(f"bad score {k}={v}")
         c = (r.get("comments") or {}).get(k) or {}
         if not c.get("comment") or not c.get("borderline"):
@@ -204,40 +357,7 @@ def validate(r: dict, n_answers: int = 1) -> list[str]:
     return errs
 
 
-# ---------- tags from metrics and page feedback ----------
-
-def _add_metric_tags(review: dict, m: dict, part: int) -> None:
-    """fillers and short_answers are set from numbers: the model often misses them."""
-    tags = review.setdefault("error_tags", [])
-    have = {t.get("tag") for t in tags}
-    if (m.get("hesitations_per_minute") or 0) >= cfg.FILLERS_TAG_PER_MIN and "fillers" not in have:
-        tags.append({"tag": "fillers", "answers": 1, "source": "metrics"})
-    min_sec, min_words = cfg.SHORT_ANSWER.get(part, cfg.SHORT_ANSWER[1])
-    if m and ((m.get("duration_sec") or 0) < min_sec or m.get("word_count", 0) < min_words) \
-            and "short_answers" not in have:
-        tags.append({"tag": "short_answers", "answers": 1, "source": "metrics"})
-    review.setdefault("unclear", [])
-    review.setdefault("improved_answer", {}).setdefault("optional_development", "")
-
-
-def _add_part_metric_tags(review: dict, metrics: list[dict], part: int) -> None:
-    tags = review.setdefault("error_tags", [])
-    answers_by_tag = {}
-    for index, metric in enumerate(metrics, 1):
-        if (metric.get("hesitations_per_minute") or 0) >= cfg.FILLERS_TAG_PER_MIN:
-            answers_by_tag.setdefault("fillers", []).append(index)
-        min_sec, min_words = cfg.SHORT_ANSWER.get(part, cfg.SHORT_ANSWER[1])
-        if metric and ((metric.get("duration_sec") or 0) < min_sec
-                       or metric.get("word_count", 0) < min_words):
-            answers_by_tag.setdefault("short_answers", []).append(index)
-    for tag, answers in answers_by_tag.items():
-        existing = next((item for item in tags if item.get("tag") == tag), None)
-        if existing:
-            existing["answers"] = max(int(existing.get("answers") or 0), len(answers))
-        else:
-            tags.append({"tag": tag, "answers": len(answers), "source": "metrics"})
-    review.setdefault("unclear", [])
-    review.setdefault("improved_answer", {}).setdefault("optional_development", "")
+# ---------- page feedback ----------
 
 
 def _mock_review_for_count(count: int) -> dict:
