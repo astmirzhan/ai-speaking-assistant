@@ -76,6 +76,27 @@ async def test_score_maps_review_to_page_shape(monkeypatch):
 
 
 @pytest.mark.anyio
+async def test_three_reviews_with_missing_pronunciation_stay_ungraded(monkeypatch):
+    review = good_review()
+    review["scores"]["pronunciation"] = None
+    result, _ = await run_score(monkeypatch, [json.dumps(review)] * 3)
+    assert result["criteria"]["Pronunciation"] is None
+    assert result["band"] is None
+    assert result["score_spread"]["pronunciation"] is None
+    assert result["score_disagreement"] is False
+
+
+@pytest.mark.anyio
+async def test_mixed_pronunciation_availability_flags_disagreement(monkeypatch):
+    graded = good_review()
+    ungraded = good_review()
+    ungraded["scores"]["pronunciation"] = None
+    result, _ = await run_score(monkeypatch, [json.dumps(x) for x in (graded, ungraded, ungraded)])
+    assert result["criteria"]["Pronunciation"] is None
+    assert result["score_disagreement"] is True
+
+
+@pytest.mark.anyio
 async def test_score_retries_then_uses_fallback(monkeypatch):
     result, calls = await run_score(monkeypatch, ["{oops"] * 6 + [json.dumps(good_review())] * 3)
     assert calls == [ai_config.LLM_MODEL] * 6 + [ai_config.LLM_FALLBACK_MODEL] * 3

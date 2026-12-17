@@ -285,14 +285,22 @@ async def _ask_llm(questions: list[str], transcripts: list[str], part: int,
             try:
                 reviews = await asyncio.gather(*(one_review() for _ in range(3)))
                 score_keys = tuple(_KEYS)
-                medians = {key: median(r["scores"][key] for r in reviews) for key in score_keys}
-                spread = {key: max(r["scores"][key] for r in reviews) -
-                               min(r["scores"][key] for r in reviews) for key in score_keys}
+                samples = {key: [r["scores"][key] for r in reviews] for key in score_keys}
+                # Missing audio evidence must leave pronunciation ungraded. A mixed set
+                # of null and numeric grades is disagreement, never a numeric median.
+                medians = {key: median(values) if all(v is not None for v in values) else None
+                           for key, values in samples.items()}
+                spread = {key: max(values) - min(values) if medians[key] is not None else None
+                          for key, values in samples.items()}
                 review = min(reviews, key=lambda item: sum(
-                    abs(item["scores"][key] - medians[key]) for key in score_keys))
+                    abs(item["scores"][key] - medians[key])
+                    for key in score_keys if medians[key] is not None and item["scores"][key] is not None))
                 review["scores"] = medians
                 review["score_spread"] = spread
-                review["score_disagreement"] = any(value > 0.5 for value in spread.values())
+                review["score_disagreement"] = any(
+                    (value is not None and value > 0.5) or
+                    (value is None and any(v is not None for v in samples[key]))
+                    for key, value in spread.items())
                 return review, model
             except ScoringError as error:
                 errors.append(f"{model}: {error}")
