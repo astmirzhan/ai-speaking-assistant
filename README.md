@@ -30,17 +30,17 @@ pytest
 
 ```
 app/
-  main.py            # routes: /, /api/question, /api/analyze, /api/signup, /health
+  main.py            # routes: /, /api/question, /api/session/*, /api/analyze, /api/signup, /health
   db.py              # SQLAlchemy engine (SQLite locally, PostgreSQL via DATABASE_URL)
   models.py          # tables: signups, attempts (question, transcript, scores)
   schemas.py         # sign-up validation (name, phone / @telegram / email)
   questions.py       # loads the question bank; ids are content hashes, stable when the list changes
   data/questions.json  # Part 1–3 questions (edit here)
   services/
-    ai_config.py     # keys, models, thresholds (from .env)
-    stt.py           # speech-to-text (Gemini Transcribe 1) + speech metrics
-    scoring.py       # IELTS scoring (Gemini 3.8 Flash), overall band rounding
-    prompts/examiner_prompt.md  # examiner prompt and JSON schema (edit without code changes)
+    ai_config.py     # Gemini keys, model names and speech thresholds from .env
+    stt.py           # Gemini transcription, word timestamps and speech metrics
+    scoring.py       # part-level IELTS review, JSON validation and model fallback
+    prompts/examiner_prompt.md  # examiner instructions and response schema
   templates/
     base.html        # layout: header, footer
     index.html       # question block, record button, result block
@@ -54,26 +54,22 @@ tests/               # pytest, uses a temporary SQLite file
 
 - [x] Page skeleton: question, record button, result block (mock data)
 - [x] Voice recording in browser (MediaRecorder: webm in Chrome, mp4 in Safari)
-- [x] Part 1–3 questions (122 / 46 cue cards / 158), filter by Part.
+- [x] Part 1–3 questions (122 / 46 cue cards / 158), grouped into exam sessions.
       Each entry has `source`: `NEXCEL team` (written by us) or `Makkar IELTS Speaking Sep–Dec 2026` (short prompts taken from a paid book; check licensing before public launch).
-- [x] Real answer review (STT + LLM): Gemini Transcribe 1 + Gemini 3.8 Flash
+- [x] Practice one part (4 related questions for Part 1 or 3, one cue card for Part 2) or take a full Speaking test (4 + 1 + 4 questions).
+- [x] Answers are transcribed during the session, but not scored or saved to `attempts` until all questions in the selected session are complete. Each part is reviewed as a whole; a full-test report averages the three part-level criterion scores.
+- [x] Real answer review (Gemini STT + LLM), with a configurable demo mode
 - [x] Sign-up form (name, contact) saved to DB
 
-## Speech-to-text and scoring
+## Gemini speech review
 
-- One Gemini API key: put it into both `STT_API_KEY` and `LLM_API_KEY` in `.env`.
-- No key? Set `AI_MOCK=1`: the page works with a demo review, nothing is sent to Gemini. Tests always use it.
-- The audio is uploaded to Gemini's temporary storage and deleted right after transcription; we never keep it.
-- Speech recognition drops "uhm", so hesitation is measured by pauses and stretched words
-  (`stt.speech_metrics`); the tags `fillers` and `short_answers` are set from these numbers.
-- Scoring: one request to Gemini 3.8 Flash with `prompts/examiner_prompt.md`. Invalid JSON → one retry,
-  then the fallback model (result marked `"approximate": true`). If everything fails, `/api/analyze`
-  returns 502 with a message for the user.
-- `/api/analyze` response: `band`, `criteria`, `feedback` (as before) plus `details` — the full review:
-  `comments` (per criterion: `comment`, `borderline`), `corrections` (`original`, `corrected`, `why`,
-  `type`, `recurring`), `error_tags`, `improved_answer`, `main_issue` (`issue`, `drill`, `success_check`),
-  and `disclaimer` to show under the score. Explanations are in Russian, corrections in English.
-- Typical time: 5–8 s recognition + 10–15 s scoring.
+- Set `GEMINI_API_KEY` in `.env`, or provide separate `STT_API_KEY` and `LLM_API_KEY` values.
+- `AI_MOCK=1` uses a sample review without calling Gemini; leave it empty for real speech recognition and scoring.
+- Gemini receives each recording for transcription. The temporary uploaded audio file is deleted after transcription.
+- The full selected part is reviewed together (one request per part); a full test receives one review for each of its three parts. Invalid JSON is retried, then the configured fallback model is used.
+- Word timings and speech metrics support fluency feedback. Pronunciation is explicitly marked as a less reliable estimate because the prompt model does not assess the recording directly.
+- The report includes a criterion scorecard with adjacent band boundaries and evidence. A corrections table shows the quoted phrase, minimal correction, plain-language explanation, speaking cue, and audio timestamp when the quote matches word timings.
+- After the selected session is complete, transcripts, questions and the part review are saved to `attempts`.
 
 ## Microphone notes
 

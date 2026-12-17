@@ -1,25 +1,35 @@
-// Voice recording in the browser (MediaRecorder) + mock analysis.
-// Works in Chrome, Edge, Firefox and Safari 14.1+.
-// Microphone access needs HTTPS or http://localhost.
-
+// A session collects every answer first. Scoring starts only after the final answer.
 const recordBtn = document.getElementById("record-btn");
 const statusEl = document.getElementById("record-status");
 const timerEl = document.getElementById("timer");
 const playback = document.getElementById("playback");
-const resultBlock = document.getElementById("result-block");
+const consentInput = document.getElementById("record-consent");
+const consentError = document.getElementById("record-consent-error");
+const practiceSection = document.getElementById("practice");
+const reportSection = document.getElementById("session-report");
+const nextAnswerButton = document.getElementById("next-answer");
 
-const MAX_SECONDS = 120; // IELTS Part 2 answer is up to 2 minutes
-
+const MAX_SECONDS = 120;
 let recorder = null;
 let stream = null;
 let chunks = [];
 let seconds = 0;
 let timerId = null;
+let consentRevokedDuringRecording = false;
+let sessionMode = null;
+let sessionPart = null;
+let sessionQuestions = [];
+let sessionIndex = 0;
+let sessionAnswers = [];
+let transcribing = false;
 
-// Chrome/Firefox record webm/opus, Safari records mp4/aac.
+function formatTime(value) {
+  return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+}
+
 function pickMimeType() {
   const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-  return types.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  return types.find((type) => MediaRecorder.isTypeSupported(type)) || "";
 }
 
 function extFor(mime) {
@@ -28,158 +38,445 @@ function extFor(mime) {
   return "webm";
 }
 
-function formatTime(s) {
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-}
-
-function setStatus(text) {
-  statusEl.textContent = text;
-}
-
-function isSupported() {
-  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-}
-
-async function startRecording() {
-  if (!isSupported()) {
-    setStatus("Браузер не поддерживает запись. Откройте сайт по HTTPS в Chrome или Safari.");
-    return;
+function updateProgress() {
+  const question = sessionQuestions[sessionIndex];
+  if (sessionMode === "full") {
+    if (question.part === 2) {
+      document.getElementById("session-progress").textContent = "Часть 2 из 3 · карточка 1 из 1";
+    } else {
+      const questionsInPartBefore = sessionQuestions.slice(0, sessionIndex).filter((item) => item.part === question.part).length;
+      const questionsInPart = sessionQuestions.filter((item) => item.part === question.part).length;
+      document.getElementById("session-progress").textContent = `Часть ${question.part} из 3 · вопрос ${questionsInPartBefore + 1} из ${questionsInPart}`;
+    }
+    document.getElementById("session-step").textContent = `Полный тест · вопрос ${sessionIndex + 1} из ${sessionQuestions.length}`;
+  } else if (sessionPart === 2) {
+    document.getElementById("session-progress").textContent = "Part 2 · карточка 1 из 1";
+    document.getElementById("session-step").textContent = "Тренировка одной части";
+  } else {
+    document.getElementById("session-progress").textContent = `Part ${sessionPart} · вопрос ${sessionIndex + 1} из ${sessionQuestions.length}`;
+    document.getElementById("session-step").textContent = "Тренировка одной части";
   }
+}
 
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (err) {
-    setStatus(
-      err.name === "NotAllowedError"
-        ? "Нет доступа к микрофону. Разрешите его в настройках браузера."
-        : "Не удалось включить микрофон: " + err.message
-    );
-    return;
+function renderSessionQuestion() {
+  const question = sessionQuestions[sessionIndex];
+  updateProgress();
+  const block = document.getElementById("question-block");
+  block.dataset.questionId = question.id;
+  document.getElementById("question-part").textContent = `Part ${question.part}`;
+  document.getElementById("question-topic").textContent = question.topic;
+  document.getElementById("question-text").textContent = question.text;
+  const cue = document.getElementById("cue");
+  const bullets = document.getElementById("cue-bullets");
+  bullets.replaceChildren();
+  for (const bullet of question.bullets || []) {
+    const li = document.createElement("li");
+    li.textContent = bullet;
+    bullets.append(li);
   }
-
-  const mimeType = pickMimeType();
-  recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-  chunks = [];
-  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  recorder.onstop = onRecordingStopped;
-  recorder.start(250); // timeslice: Safari delivers data reliably this way
-
-  seconds = 0;
-  timerEl.textContent = formatTime(0);
-  timerId = setInterval(() => {
-    timerEl.textContent = formatTime(++seconds);
-    if (seconds >= MAX_SECONDS) stopRecording();
-  }, 1000);
-
-  recordBtn.classList.add("recording");
-  recordBtn.setAttribute("aria-pressed", "true");
-  setStatus("Идёт запись… нажмите, чтобы остановить");
+  document.getElementById("cue-explain").textContent = question.explain || "";
+  cue.classList.toggle("hidden", !question.bullets?.length);
+  document.getElementById("part2-notes-wrap").classList.toggle("hidden", question.part !== 2);
+  document.getElementById("next-question").classList.add("hidden");
+  timerEl.textContent = "00:00";
+  recordBtn.disabled = false;
+  recordBtn.classList.remove("recording");
+  recordBtn.setAttribute("aria-pressed", "false");
+  recordBtn.setAttribute("aria-label", "Начать запись");
+  statusEl.textContent = "Нажмите, чтобы начать запись";
+  playback.pause();
+  playback.removeAttribute("src");
   playback.classList.add("hidden");
-  resultBlock.classList.add("hidden");
+  nextAnswerButton.classList.add("hidden");
+  consentError.classList.add("hidden");
+}
+
+async function startSession(mode, part = null) {
+  const buttons = document.querySelectorAll("[data-start-part], #start-full-exam");
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    const params = new URLSearchParams({ mode });
+    if (part !== null) params.set("part", String(part));
+    const response = await fetch(`/api/session/questions?${params}`);
+    if (!response.ok) throw new Error("Не удалось подготовить вопросы");
+    const data = await response.json();
+    sessionMode = data.mode;
+    sessionPart = data.part;
+    sessionQuestions = data.questions;
+    sessionIndex = 0;
+    sessionAnswers = [];
+    document.getElementById("part2-notes").value = "";
+    document.getElementById("session-report").classList.add("hidden");
+    document.getElementById("parts").classList.add("hidden");
+    practiceSection.classList.remove("hidden");
+    renderSessionQuestion();
+    practiceSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    window.alert(error.message || "Не удалось начать тренировку");
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
+
+function startRecording() {
+  if (!consentInput.checked) {
+    consentError.classList.remove("hidden");
+    consentInput.focus();
+    statusEl.textContent = "Перед записью подтверди согласие";
+    return;
+  }
+  consentError.classList.add("hidden");
+  if (!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)) {
+    statusEl.textContent = "Браузер не поддерживает запись. Открой сайт по HTTPS в Chrome или Safari.";
+    return;
+  }
+
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((audioStream) => {
+    if (!consentInput.checked) {
+      audioStream.getTracks().forEach((track) => track.stop());
+      consentError.classList.remove("hidden");
+      return;
+    }
+    stream = audioStream;
+    const mimeType = pickMimeType();
+    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    chunks = [];
+    consentRevokedDuringRecording = false;
+    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    recorder.onstop = onRecordingStopped;
+    recorder.start(250);
+    seconds = 0;
+    timerEl.textContent = formatTime(0);
+    timerId = setInterval(() => {
+      timerEl.textContent = formatTime(++seconds);
+      if (seconds >= MAX_SECONDS) stopRecording();
+    }, 1000);
+    recordBtn.classList.add("recording");
+    recordBtn.setAttribute("aria-pressed", "true");
+    recordBtn.setAttribute("aria-label", "Остановить запись");
+    statusEl.textContent = "Идёт запись… нажми, чтобы закончить";
+    nextAnswerButton.classList.add("hidden");
+    playback.classList.add("hidden");
+  }).catch((error) => {
+    statusEl.textContent = error.name === "NotAllowedError"
+      ? "Нет доступа к микрофону. Разреши его в настройках браузера."
+      : "Не удалось включить микрофон. Попробуй ещё раз.";
+  });
 }
 
 function stopRecording() {
   if (!recorder || recorder.state === "inactive") return;
   clearInterval(timerId);
   recorder.stop();
-  stream.getTracks().forEach((t) => t.stop()); // turn the mic indicator off
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
   recordBtn.classList.remove("recording");
   recordBtn.setAttribute("aria-pressed", "false");
+  recordBtn.setAttribute("aria-label", "Начать запись");
 }
 
 async function onRecordingStopped() {
+  if (!consentInput.checked || consentRevokedDuringRecording) {
+    chunks = [];
+    statusEl.textContent = "Согласие отозвано. Запись не отправлена на сервер.";
+    return;
+  }
   const mime = recorder.mimeType || chunks[0]?.type || "audio/webm";
-  const blob = new Blob(chunks, { type: mime });
-
+  const audio = new Blob(chunks, { type: mime });
   if (playback.src) URL.revokeObjectURL(playback.src);
-  playback.src = URL.createObjectURL(blob);
+  playback.src = URL.createObjectURL(audio);
   playback.classList.remove("hidden");
-
-  await analyze(blob, mime);
+  await transcribeAnswer(audio, mime);
 }
 
-async function analyze(blob, mime) {
+async function transcribeAnswer(audio, mime) {
+  if (transcribing) return;
+  transcribing = true;
   recordBtn.disabled = true;
-  setStatus("Анализируем ответ…");
-
+  statusEl.textContent = "Сохраняю ответ, оценка будет после всех вопросов…";
   const form = new FormData();
-  form.append("audio", blob, `answer.${extFor(mime)}`);
-  form.append("question_id", document.getElementById("question-block").dataset.questionId);
-
+  form.append("audio", audio, `answer.${extFor(mime)}`);
+  form.append("question_id", sessionQuestions[sessionIndex].id);
+  form.append("consent", String(consentInput.checked));
   try {
-    const res = await fetch("/api/analyze", { method: "POST", body: form });
-    if (!res.ok) throw new Error(res.status);
-    renderResult(await res.json());
-    setStatus("Готово! Можно записать ещё раз");
-  } catch (e) {
-    setStatus("Ошибка при отправке, попробуйте ещё раз");
-  } finally {
+    const response = await fetch("/api/session/transcribe", { method: "POST", body: form });
+    if (!response.ok) throw new Error(`Ошибка обработки: ${response.status}`);
+    const data = await response.json();
+    sessionAnswers[sessionIndex] = {
+      question_id: data.question_id,
+      transcript: data.transcript,
+      metrics: data.metrics || {},
+      word_timings: data.word_timings || [],
+    };
+    statusEl.textContent = "Ответ сохранён для общего разбора.";
+    nextAnswerButton.textContent = sessionIndex === sessionQuestions.length - 1
+      ? "Завершить и получить анализ"
+      : "Следующий вопрос";
+    nextAnswerButton.classList.remove("hidden");
+  } catch (error) {
+    statusEl.textContent = "Не удалось обработать ответ. Проверь соединение и запиши его ещё раз.";
     recordBtn.disabled = false;
+  } finally {
+    transcribing = false;
   }
 }
 
-function renderResult(data) {
-  document.getElementById("band-value").textContent = data.band;
-  document.getElementById("transcript").textContent = data.transcript;
+function renderReport(report) {
+  document.getElementById("report-title").textContent = report.mode === "full"
+    ? "Итоговый отчёт по Speaking"
+    : `Отчёт по Part ${report.part}`;
+  document.getElementById("report-mode-label").textContent = report.mode === "full"
+    ? "ПОЛНЫЙ SPEAKING TEST"
+    : `ТРЕНИРОВКА PART ${report.part}`;
+  document.getElementById("report-answer-count").textContent = `${report.answer_count} ответов`;
+  document.getElementById("session-band").textContent = report.band;
 
-  const criteria = document.getElementById("criteria");
-  criteria.innerHTML = "";
-  for (const [name, score] of Object.entries(data.criteria)) {
+  const criteria = document.getElementById("session-criteria");
+  criteria.replaceChildren();
+  for (const [name, value] of Object.entries(report.criteria)) {
     const li = document.createElement("li");
-    li.append(name, Object.assign(document.createElement("b"), { textContent: score }));
-    criteria.appendChild(li);
+    const label = document.createElement("span");
+    const score = document.createElement("b");
+    label.textContent = name;
+    score.textContent = value.toFixed(1);
+    li.append(label, score);
+    criteria.append(li);
+  }
+  const criterionValues = Object.values(report.criteria);
+  const meanScore = report.mean_score ?? criterionValues.reduce((sum, value) => sum + value, 0) / criterionValues.length;
+  document.getElementById("session-calculation").textContent =
+    `Расчёт: (${criterionValues.map((value) => value.toFixed(1)).join(" + ")}) ÷ ${criterionValues.length} = ${meanScore.toFixed(2)} → Band ${Number(report.band).toFixed(1)}`;
+
+  const tips = document.getElementById("session-feedback");
+  tips.replaceChildren();
+  for (const tip of report.feedback) {
+    const li = document.createElement("li");
+    li.textContent = tip;
+    tips.append(li);
   }
 
-  const feedback = document.getElementById("feedback");
-  feedback.innerHTML = "";
-  for (const tip of data.feedback) {
-    feedback.appendChild(Object.assign(document.createElement("li"), { textContent: tip }));
+  const disclaimer = document.getElementById("session-disclaimer");
+  disclaimer.textContent = report.disclaimer || "Оценка ориентировочная и не является официальным результатом IELTS.";
+  const partReports = document.getElementById("session-parts");
+  partReports.replaceChildren();
+  for (const part of report.parts || []) {
+    const card = document.createElement("article");
+    card.className = "part-analysis";
+    const heading = document.createElement("h3");
+    heading.textContent = `Part ${part.part} · band ${part.band.toFixed(1)}`;
+    card.append(heading);
+    const details = part.details || {};
+    const criterionKeys = {
+      fluency_coherence: "Fluency & Coherence",
+      lexical_resource: "Lexical Resource",
+      grammar: "Grammatical Range & Accuracy",
+      pronunciation: "Pronunciation",
+    };
+    const criterionLabels = {
+      fluency_coherence: "Fluency & Coherence · Беглость и связность",
+      lexical_resource: "Lexical Resource · Словарный запас",
+      grammar: "Grammatical Range & Accuracy · Грамматика",
+      pronunciation: "Pronunciation · Произношение",
+    };
+    const scorecardWrap = document.createElement("div");
+    scorecardWrap.className = "analysis-table-wrap";
+    const scorecard = document.createElement("table");
+    scorecard.className = "analysis-table criterion-table";
+    const scoreHead = document.createElement("thead");
+    const scoreHeadRow = document.createElement("tr");
+    for (const label of ["Критерий", "Оценка", "Ближайшие границы", "Обоснование и примеры"]) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      scoreHeadRow.append(th);
+    }
+    scoreHead.append(scoreHeadRow);
+    const scoreBody = document.createElement("tbody");
+    for (const [criterion, note] of Object.entries(details.comments || {})) {
+      const band = Number(part.criteria?.[criterionKeys[criterion]] ?? 0);
+      const row = document.createElement("tr");
+      appendTableCell(row, criterionLabels[criterion] || criterion, "criterion-name");
+      appendTableCell(row, band.toFixed(1), "criterion-band");
+      const lowerBand = band > 0 ? (band - 0.5).toFixed(1) : "—";
+      const upperBand = band < 9 ? (band + 0.5).toFixed(1) : "—";
+      appendTableCell(row, `${lowerBand} / ${upperBand}`, "criterion-borderline");
+      const evidence = document.createElement("td");
+      const evidenceText = document.createElement("p");
+      evidenceText.textContent = note.comment;
+      const borderlineText = document.createElement("p");
+      borderlineText.className = "review-borderline";
+      borderlineText.textContent = note.borderline;
+      evidence.append(evidenceText, borderlineText);
+      row.append(evidence);
+      scoreBody.append(row);
+    }
+    scorecard.append(scoreHead, scoreBody);
+    scorecardWrap.append(scorecard);
+    card.append(scorecardWrap);
+    for (const [kind, answerInfo] of [["Сильный ответ", details.strongest_answer], ["Ответ для роста", details.weakest_answer]]) {
+      if (!answerInfo?.why) continue;
+      const p = document.createElement("p");
+      p.textContent = `${kind} · вопрос ${answerInfo.question}: ${answerInfo.why}`;
+      card.append(p);
+    }
+    if (details.main_issue?.issue) {
+      const p = document.createElement("p");
+      p.textContent = `Для практики: ${details.main_issue.issue} ${details.main_issue.drill} ${details.main_issue.success_check}`;
+      card.append(p);
+    }
+    if (details.corrections?.length) {
+      const correctionsHeading = document.createElement("h4");
+      correctionsHeading.className = "corrections-heading";
+      correctionsHeading.textContent = "Точечные исправления";
+      const correctionWrap = document.createElement("div");
+      correctionWrap.className = "analysis-table-wrap";
+      const correctionTable = document.createElement("table");
+      correctionTable.className = "analysis-table correction-table";
+      const correctionHead = document.createElement("thead");
+      const correctionHeadRow = document.createElement("tr");
+      for (const label of ["Вопрос / время", "Исходная фраза", "Минимальное исправление", "Почему это важно", "Подсказка во время речи"]) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = label;
+        correctionHeadRow.append(th);
+      }
+      correctionHead.append(correctionHeadRow);
+      const correctionBody = document.createElement("tbody");
+      for (const correction of details.corrections) {
+        const row = document.createElement("tr");
+        const location = `P${part.part}.${correction.question}${correction.timestamp ? ` (${correction.timestamp})` : ""}`;
+        appendTableCell(row, location, "correction-location");
+        appendTableCell(row, correction.original, "correction-original");
+        const fixed = document.createElement("td");
+        const correctionType = document.createElement("strong");
+        correctionType.textContent = correction.type === "style" ? "Можно естественнее" : (correction.category || "Ошибка");
+        const fixedPhrase = document.createElement("p");
+        fixedPhrase.textContent = correction.corrected;
+        fixed.append(correctionType, fixedPhrase);
+        row.append(fixed);
+        appendTableCell(row, correction.why, "correction-explanation");
+        appendTableCell(row, correction.speaking_tip, "correction-tip");
+        correctionBody.append(row);
+      }
+      correctionTable.append(correctionHead, correctionBody);
+      correctionWrap.append(correctionTable);
+      card.append(correctionsHeading, correctionWrap);
+    }
+    partReports.append(card);
   }
 
-  resultBlock.classList.remove("hidden");
+  const reviews = document.getElementById("session-answers");
+  reviews.replaceChildren();
+  report.answers.forEach((answer, index) => {
+    const detail = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = report.mode === "full"
+      ? `Part ${answer.part} · ответ ${index + 1}`
+      : `Вопрос ${index + 1}`;
+    const question = document.createElement("p");
+    question.className = "review-question";
+    question.textContent = answer.question;
+    const transcript = document.createElement("p");
+    transcript.className = "review-transcript";
+    transcript.textContent = answer.transcript;
+    const partAnswerIndex = report.answers.slice(0, index).filter((item) => item.part === answer.part).length;
+    const partDetails = answer.part_review?.details || {};
+    const answerReview = partDetails.per_answer?.[partAnswerIndex];
+    detail.append(summary, question, transcript);
+    if (answerReview?.strength) appendLabeledText(detail, "Что получилось", answerReview.strength, "review-note");
+    if (answerReview?.focus) appendLabeledText(detail, "Что улучшить", answerReview.focus, "review-focus");
+    const improved = partDetails.improved_answer;
+    if (improved?.question === partAnswerIndex + 1 && improved.text) {
+      appendLabeledText(detail, "Вариант ответа с исправлениями", improved.text, "improved-answer");
+      if (improved.optional_development) appendLabeledText(detail, "Идея для развития", improved.optional_development, "review-development");
+    }
+    reviews.append(detail);
+  });
+
+  practiceSection.classList.add("hidden");
+  document.getElementById("parts").classList.remove("hidden");
+  reportSection.classList.remove("hidden");
+  reportSection.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-recordBtn.addEventListener("click", () =>
-  recorder && recorder.state === "recording" ? stopRecording() : startRecording()
-);
-
-// ---- Questions ----
-let currentPart = ""; // "" = all parts
-
-function renderQuestion(q) {
-  document.getElementById("question-block").dataset.questionId = q.id;
-  document.getElementById("question-part").textContent = `Part ${q.part}`;
-  document.getElementById("question-topic").textContent = q.topic;
-  document.getElementById("question-text").textContent = q.text;
-
-  const cue = document.getElementById("cue");
-  const bullets = document.getElementById("cue-bullets");
-  bullets.innerHTML = "";
-  for (const b of q.bullets) bullets.appendChild(Object.assign(document.createElement("li"), { textContent: b }));
-  document.getElementById("cue-explain").textContent = q.explain;
-  cue.classList.toggle("hidden", q.bullets.length === 0);
-
-  playback.classList.add("hidden");
-  resultBlock.classList.add("hidden");
+function appendLabeledText(parent, labelText, valueText, className = "") {
+  if (!valueText) return;
+  const block = document.createElement("div");
+  if (className) block.className = className;
+  const label = document.createElement("strong");
+  label.textContent = labelText;
+  const value = document.createElement("p");
+  value.textContent = valueText;
+  block.append(label, value);
+  parent.append(block);
 }
 
-async function loadQuestion() {
-  const url = currentPart ? `/api/question?part=${currentPart}` : "/api/question";
-  renderQuestion(await (await fetch(url)).json());
+function appendTableCell(row, valueText, className = "") {
+  const cell = document.createElement("td");
+  if (className) cell.className = className;
+  cell.textContent = valueText || "—";
+  row.append(cell);
 }
 
-document.getElementById("next-question").addEventListener("click", loadQuestion);
+async function finishSession() {
+  nextAnswerButton.disabled = true;
+  statusEl.textContent = "Собираю общий анализ по всем ответам…";
+  try {
+    const response = await fetch("/api/session/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: sessionMode, part: sessionPart, answers: sessionAnswers }),
+    });
+    if (!response.ok) throw new Error(`Не удалось подготовить анализ: ${response.status}`);
+    renderReport(await response.json());
+  } catch {
+    statusEl.textContent = "Не удалось получить анализ. Ответы остались в этой вкладке — попробуй ещё раз.";
+    nextAnswerButton.disabled = false;
+  }
+}
 
-document.querySelectorAll("#part-tabs .tab").forEach((tab) =>
-  tab.addEventListener("click", () => {
-    document.querySelectorAll("#part-tabs .tab").forEach((t) => t.classList.remove("active"));
-    tab.classList.add("active");
-    currentPart = tab.dataset.part;
-    loadQuestion();
-  })
-);
+nextAnswerButton.addEventListener("click", async () => {
+  if (sessionIndex === sessionQuestions.length - 1) {
+    await finishSession();
+    return;
+  }
+  sessionIndex += 1;
+  renderSessionQuestion();
+  practiceSection.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 
-// ---- Sign up form ----
+recordBtn.addEventListener("click", () => {
+  if (recorder?.state === "recording") stopRecording();
+  else if (!transcribing && !recordBtn.disabled) startRecording();
+});
+
+consentInput.addEventListener("change", () => {
+  consentError.classList.add("hidden");
+  if (!consentInput.checked && recorder?.state === "recording") {
+    consentRevokedDuringRecording = true;
+    stopRecording();
+  }
+});
+
+document.querySelectorAll("[data-start-part]").forEach((button) => {
+  button.addEventListener("click", () => startSession("part", Number(button.dataset.startPart)));
+});
+document.getElementById("start-full-exam").addEventListener("click", () => startSession("full"));
+document.getElementById("exit-session").addEventListener("click", () => {
+  if (!window.confirm("Выйти из тренировки? Незавершённые ответы не попадут в отчёт.")) return;
+  if (recorder?.state === "recording") {
+    consentRevokedDuringRecording = true;
+    stopRecording();
+  }
+  sessionMode = null;
+  sessionQuestions = [];
+  sessionAnswers = [];
+  practiceSection.classList.add("hidden");
+  reportSection.classList.add("hidden");
+  document.getElementById("parts").classList.remove("hidden");
+});
+
+// ---- Sign-up form ----
 const signupForm = document.getElementById("signup-form");
 const signupMsg = document.getElementById("signup-msg");
 
@@ -188,41 +485,39 @@ function showSignupMsg(text, ok) {
   signupMsg.className = "form-msg " + (ok ? "ok" : "error");
 }
 
-signupForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
+signupForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
   const nameInput = signupForm.elements.name;
   const contactInput = signupForm.elements.contact;
   const name = nameInput.value.trim();
   const contact = contactInput.value.trim();
-
   nameInput.classList.toggle("invalid", name.length < 2);
   contactInput.classList.toggle("invalid", contact.length < 3);
   if (name.length < 2 || contact.length < 3) {
-    showSignupMsg("Заполните имя и контакт", false);
+    showSignupMsg("Заполни имя и контакт", false);
     return;
   }
-
   const button = signupForm.querySelector("button");
   button.disabled = true;
   try {
-    const res = await fetch("/api/signup", {
+    const response = await fetch("/api/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, contact }),
     });
-    if (res.ok) {
+    if (response.ok) {
       signupForm.reset();
-      showSignupMsg("Спасибо! Мы скоро с вами свяжемся.", true);
-    } else if (res.status === 422) {
-      const err = await res.json();
-      const field = err.detail?.[0]?.loc?.at(-1);
+      showSignupMsg("Спасибо! Мы скоро с тобой свяжемся.", true);
+    } else if (response.status === 422) {
+      const error = await response.json();
+      const field = error.detail?.[0]?.loc?.at(-1);
       if (field && signupForm.elements[field]) signupForm.elements[field].classList.add("invalid");
-      showSignupMsg((err.detail?.[0]?.msg || "Проверьте данные").replace(/^Value error, /, ""), false);
+      showSignupMsg((error.detail?.[0]?.msg || "Проверь данные").replace(/^Value error, /, ""), false);
     } else {
-      throw new Error(res.status);
+      throw new Error(response.status);
     }
   } catch {
-    showSignupMsg("Не удалось отправить, попробуйте ещё раз", false);
+    showSignupMsg("Не удалось отправить заявку. Попробуй ещё раз.", false);
   } finally {
     button.disabled = false;
   }

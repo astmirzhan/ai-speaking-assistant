@@ -42,9 +42,34 @@ async def score(question: str, transcript: str, *, part: int = 1, metrics: dict 
     if cfg.AI_MOCK:
         review, model = _mock_review(), "mock"
     else:
-        review, model = await _ask_llm(question, transcript, part, metrics)
+        review, model = await _ask_llm([question], [transcript], part, [metrics])
     _add_metric_tags(review, metrics, part)
 
+    criteria = {_KEYS[k]: float(v) for k, v in review["scores"].items() if k in _KEYS}
+    return {
+        "band": overall_band(criteria),
+        "criteria": criteria,
+        "feedback": _feedback(review),
+        "details": review,
+        "model": model,
+        "approximate": model not in (cfg.LLM_MODEL, "mock"),
+        "disclaimer": DISCLAIMER,
+    }
+
+
+async def score_part(questions: list[str], transcripts: list[str], *, part: int,
+                     metrics: list[dict] | None = None) -> dict:
+    """Assess all answers in one IELTS part together, as required by the examiner prompt."""
+    if not questions or len(questions) != len(transcripts):
+        raise ValueError("Questions and transcripts must have the same nonzero length")
+    metrics = metrics or [{} for _ in questions]
+    if len(metrics) != len(questions):
+        metrics = [{} for _ in questions]
+    if cfg.AI_MOCK:
+        review, model = _mock_review_for_count(len(questions)), "mock"
+    else:
+        review, model = await _ask_llm(questions, transcripts, part, metrics)
+    _add_part_metric_tags(review, metrics, part)
     criteria = {_KEYS[k]: float(v) for k, v in review["scores"].items() if k in _KEYS}
     return {
         "band": overall_band(criteria),
@@ -65,11 +90,22 @@ def overall_band(criteria: dict[str, float]) -> float:
 
 # ---------- LLM call ----------
 
-def _user_message(question: str, transcript: str, part: int, metrics: dict) -> str:
-    return (f"Exam part: Part {part}\nNumber of answers: 1 (single-question practice)\n\n"
-            f"Question 1: {question}\nAnswer 1 transcript:\n{transcript}\n"
-            f"Answer 1 metrics: {json.dumps(metrics, ensure_ascii=False)}\n\n"
-            f"Whole part metrics: {json.dumps(metrics, ensure_ascii=False)}")
+def _user_message(questions: list[str], transcripts: list[str], part: int, metrics: list[dict]) -> str:
+    answers = []
+    for index, (question, transcript, metric) in enumerate(zip(questions, transcripts, metrics), 1):
+        answers.append(f"Question {index}: {question}\nAnswer {index} transcript:\n{transcript}\n"
+                       f"Answer {index} metrics: {json.dumps(metric, ensure_ascii=False)}")
+    total_duration = sum(float(m.get("duration_sec") or 0) for m in metrics)
+    total_words = sum(int(m.get("word_count") or 0) for m in metrics)
+    total_events = sum(int(m.get("hesitation_events") or 0) for m in metrics)
+    whole = {"duration_sec": round(total_duration, 1), "word_count": total_words,
+             "words_per_minute": round(total_words / total_duration * 60, 1) if total_duration else None,
+             "hesitation_events": total_events,
+             "hesitations_per_minute": round(total_events / total_duration * 60, 1) if total_duration else None,
+             "per_answer": metrics}
+    return (f"Exam part: Part {part}\nNumber of answers: {len(questions)}\n\n"
+            + "\n\n".join(answers)
+            + f"\n\nWhole part metrics: {json.dumps(whole, ensure_ascii=False)}")
 
 
 async def _call(client, model: str, system: str, user: str) -> str:
@@ -88,11 +124,12 @@ async def _call(client, model: str, system: str, user: str) -> str:
     return r.json()["choices"][0]["message"]["content"]
 
 
-async def _ask_llm(question: str, transcript: str, part: int, metrics: dict) -> tuple[dict, str]:
+async def _ask_llm(questions: list[str], transcripts: list[str], part: int,
+                   metrics: list[dict]) -> tuple[dict, str]:
     if not cfg.LLM_API_KEY:
         raise ScoringError("LLM_API_KEY is not set")
     system = PROMPT_FILE.read_text(encoding="utf-8")
-    user = _user_message(question, transcript, part, metrics)
+    user = _user_message(questions, transcripts, part, metrics)
     errors = []
     models = [cfg.LLM_MODEL] + ([cfg.LLM_FALLBACK_MODEL] if cfg.LLM_FALLBACK_MODEL else [])
     async with httpx2.AsyncClient(timeout=cfg.LLM_TIMEOUT) as client:
@@ -100,7 +137,7 @@ async def _ask_llm(question: str, transcript: str, part: int, metrics: dict) -> 
             for _ in range(2):  # one retry on invalid JSON
                 try:
                     review = _parse_json(await _call(client, model, system, user))
-                    problems = validate(review, n_answers=1)
+                    problems = validate(review, n_answers=len(questions))
                     if not problems:
                         return review, model
                     errors.append(f"{model}: {'; '.join(problems)[:300]}")
@@ -137,16 +174,25 @@ def validate(r: dict, n_answers: int = 1) -> list[str]:
         errs.append("corrections must be a list of up to 10")
     else:
         for i, x in enumerate(corr):
-            if not all(x.get(f) for f in ("original", "corrected", "why")) or x.get("type") not in ("error", "style"):
+            required = ("original", "corrected", "category", "criterion", "why", "speaking_tip")
+            if not isinstance(x, dict) or not all(x.get(f) for f in required) \
+                    or x.get("type") not in ("error", "style") \
+                    or x.get("criterion") not in _KEYS:
                 errs.append(f"corrections[{i}] incomplete")
-            if not q_ok(x.get("question")):
+            if not isinstance(x, dict) or not q_ok(x.get("question")):
                 errs.append(f"corrections[{i}] bad question")
     for t in r.get("error_tags") or []:
         if not isinstance(t, dict) or t.get("tag") not in cfg.ALLOWED_TAGS \
                 or not (isinstance(t.get("answers"), int) and 1 <= t["answers"] <= n_answers):
             errs.append(f"bad tag {t}")
-    if len(r.get("per_answer") or []) != n_answers:
+    per_answer = r.get("per_answer")
+    if not isinstance(per_answer, list) or len(per_answer) != n_answers:
         errs.append("per_answer count")
+    else:
+        for i, answer in enumerate(per_answer, 1):
+            if not isinstance(answer, dict) or answer.get("question") != i \
+                    or not all(answer.get(key) for key in ("note", "strength", "focus")):
+                errs.append(f"per_answer[{i}] incomplete")
     for key in ("strongest_answer", "weakest_answer", "improved_answer"):
         if not q_ok((r.get(key) or {}).get("question")):
             errs.append(f"{key} bad question")
@@ -174,6 +220,39 @@ def _add_metric_tags(review: dict, m: dict, part: int) -> None:
     review.setdefault("improved_answer", {}).setdefault("optional_development", "")
 
 
+def _add_part_metric_tags(review: dict, metrics: list[dict], part: int) -> None:
+    tags = review.setdefault("error_tags", [])
+    answers_by_tag = {}
+    for index, metric in enumerate(metrics, 1):
+        if (metric.get("hesitations_per_minute") or 0) >= cfg.FILLERS_TAG_PER_MIN:
+            answers_by_tag.setdefault("fillers", []).append(index)
+        min_sec, min_words = cfg.SHORT_ANSWER.get(part, cfg.SHORT_ANSWER[1])
+        if metric and ((metric.get("duration_sec") or 0) < min_sec
+                       or metric.get("word_count", 0) < min_words):
+            answers_by_tag.setdefault("short_answers", []).append(index)
+    for tag, answers in answers_by_tag.items():
+        existing = next((item for item in tags if item.get("tag") == tag), None)
+        if existing:
+            existing["answers"] = max(int(existing.get("answers") or 0), len(answers))
+        else:
+            tags.append({"tag": tag, "answers": len(answers), "source": "metrics"})
+    review.setdefault("unclear", [])
+    review.setdefault("improved_answer", {}).setdefault("optional_development", "")
+
+
+def _mock_review_for_count(count: int) -> dict:
+    review = _mock_review()
+    review["per_answer"] = [
+        {"question": i, "note": "Демо-разбор ответа.", "strength": "Ответ понятен.",
+         "focus": "Добавьте одну причину или деталь."}
+        for i in range(1, count + 1)
+    ]
+    for key in ("strongest_answer", "weakest_answer", "improved_answer"):
+        review[key]["question"] = count if key == "strongest_answer" else 1
+    review["corrections"] = [dict(item, question=1) for item in review["corrections"]]
+    return review
+
+
 def _feedback(r: dict) -> list[str]:
     """Short tips for the current result block (one line each, Russian with English examples)."""
     tips = []
@@ -196,10 +275,13 @@ def _mock_review() -> dict:
         "overall": 6.5,
         "comments": {k: {"comment": "Демо-режим (AI_MOCK=1).", "borderline": "Демо-режим."} for k in _KEYS},
         "corrections": [{"question": 1, "original": "I really enjoy it",
-                         "corrected": "I find it really rewarding", "why": "Более точное слово.",
+                         "corrected": "I find it really rewarding", "category": "Точность словаря",
+                         "criterion": "lexical_resource", "why": "Исходная фраза верная и понятная. Вариант find it rewarding точнее передаёт положительное впечатление.",
+                         "speaking_tip": "Когда говорите о впечатлении, попробуйте назвать конкретное чувство или пользу.",
                          "type": "style", "recurring": False}],
         "error_tags": [],
-        "per_answer": [{"question": 1, "note": "Демо-ответ."}],
+        "per_answer": [{"question": 1, "note": "Демо-разбор ответа.",
+                        "strength": "Ответ понятен.", "focus": "Добавьте одну причину или деталь."}],
         "strongest_answer": {"question": 1, "why": "Демо."},
         "weakest_answer": {"question": 1, "why": "Демо."},
         "improved_answer": {"question": 1, "text": "I'm a student, and I really enjoy computer science.",
