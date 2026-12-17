@@ -1,0 +1,45 @@
+{% extends "site_base.html" %}
+{% block title %}Как это работает — IELTS Speaking AI{% endblock %}
+
+{% block hero %}
+<section class="page-hero">
+  <p class="eyebrow">Три простых шага</p>
+  <h1>Как это работает</h1>
+  <p class="hero-lead">От билета до band за несколько минут</p>
+</section>
+{% endblock %}
+
+{% block main %}
+<section class="section section-pale">
+  <div class="container">
+    <div class="steps-ticket ticket ticket-notched">
+      <article class="step">
+        <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M10 12h26v24H10zM16 18h14M16 24h9"/><path d="m5 20 5 4-5 4M43 20l-5 4 5 4"/></svg></div>
+        <h3>Вытяни билет</h3><p>Выбери часть экзамена и получи вопрос</p>
+      </article>
+      <article class="step">
+        <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M5 25h5l4-10 7 20 7-25 7 25 5-15 4 5h4"/></svg></div>
+        <h3>Ответь голосом</h3><p>Говори в микрофон, как на экзамене</p>
+      </article>
+      <article class="step">
+        <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="m16 24 5 5 11-12"/></svg></div>
+        <h3>Узнай свой band</h3><p>AI оценит ответ и подскажет, что улучшить</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-white">
+  <div class="container">
+    <div class="section-heading"><p class="eyebrow eyebrow-dark">Подробнее</p><h2>Что происходит с ответом</h2></div>
+    <div class="info-grid">
+      <article class="feedback-card"><h3>1. Запись</h3><p>Браузер записывает ответ с микрофона. Нужны только браузер и разрешение на микрофон.</p></article>
+      <article class="feedback-card"><h3>2. Текст</h3><p>Сервис распознавания речи переводит запись в текст слово в слово, вместе с паузами и заминками.</p></article>
+      <article class="feedback-card"><h3>3. Оценка</h3><p>AI-экзаменатор оценивает всю часть по 4 критериям IELTS и объясняет, что улучшить.</p></article>
+      <article class="feedback-card"><h3>4. История</h3><p>Результаты сохраняются в аккаунте, и в «Истории» видно, как растёт band.</p></article>
+    </div>
+  </div>
+</section>
+
+{% include "_cta.html" %}
+{% endblock %}

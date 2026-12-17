@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{% block page_title %}Тренажёр{% endblock %} — IELTS Speaking AI{% endblock %}
+
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">{% endblock %}
+
+{% block content %}
+<header class="hero-shell app-header">
+  <div class="container">
+    <nav class="site-nav app-nav" aria-label="Навигация приложения">
+      <a href="{{ '/app' if user else '/' }}" class="logo">IELTS Speaking <span>AI</span></a>
+      {% if user %}
+      <div class="nav-links">
+        <a href="/app" {% if active == 'app' %}aria-current="page"{% endif %}>Тренировка</a>
+        <a href="/history" {% if active == 'history' %}aria-current="page"{% endif %}>История</a>
+        <a href="/profile" {% if active == 'profile' %}aria-current="page"{% endif %}>Профиль</a>
+      </div>
+      <form method="post" action="/logout" class="logout-form">
+        <button class="button button-outline button-on-dark" type="submit">Выйти</button>
+      </form>
+      {% else %}
+      <div class="nav-links">
+        <a href="/login" {% if active == 'login' %}aria-current="page"{% endif %}>Вход</a>
+        <a href="/register" {% if active == 'register' %}aria-current="page"{% endif %}>Регистрация</a>
+      </div>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+
+<main class="app-main">
+  {% block main %}{% endblock %}
+</main>
+
+<footer class="site-footer"><div class="container footer-content"><a href="/" class="logo">IELTS Speaking <span>AI</span></a><p>ieltsassistant.nexcel.kz</p><small>Независимый тренажёр, не связан с организаторами IELTS</small></div></footer>
+{% endblock %}

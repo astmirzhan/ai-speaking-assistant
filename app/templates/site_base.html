@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{# Public pages (home, how it works, scoring, FAQ): one shared header and footer. #}
+
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">{% endblock %}
+
+{% block content %}
+<header class="hero-shell">
+  <div class="container">
+    <nav class="site-nav public-nav" aria-label="Основная навигация">
+      <a href="{{ '/app' if user else '/' }}" class="logo">IELTS Speaking <span>AI</span></a>
+      <div class="nav-links">
+        <a href="/how-it-works" {% if active == 'how' %}aria-current="page"{% endif %}>Как это работает</a>
+        <a href="/scoring" {% if active == 'scoring' %}aria-current="page"{% endif %}>Оценка</a>
+        <a href="/faq" {% if active == 'faq' %}aria-current="page"{% endif %}>Вопросы</a>
+      </div>
+      {% if user %}
+      <a class="button button-apricot nav-cta" href="/app">Тренировка</a>
+      {% else %}
+      <a class="nav-login" href="/login">Войти</a>
+      <a class="button button-apricot nav-cta" href="/register">Начать</a>
+      {% endif %}
+    </nav>
+    {% block hero %}{% endblock %}
+  </div>
+</header>
+
+<main>
+  {% block main %}{% endblock %}
+</main>
+
+<footer class="site-footer"><div class="container footer-content"><a href="/" class="logo">IELTS Speaking <span>AI</span></a><p>ieltsassistant.nexcel.kz</p><small>Независимый тренажёр, не связан с организаторами IELTS</small></div></footer>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "app_base.html" %}
+{% set active = 'history' %}
+{% block page_title %}Результат · {{ title }}{% endblock %}
+
+{% block main %}
+<section class="section section-pale" id="session-report" aria-live="polite">
+  <div class="container">
+    <div class="section-heading section-heading-row">
+      <div>
+        <p class="eyebrow eyebrow-dark" id="report-eyebrow">{{ session.created_at | local('%d.%m.%Y %H:%M') }}</p>
+        <h1 class="page-title" id="report-title">{% if session.mode == 'full' %}Итоговый отчёт по Speaking{% else %}Отчёт по Part {{ session.part }}{% endif %}</h1>
+      </div>
+      <div class="result-actions">
+        <a class="button button-apricot" href="/app">Новая тренировка</a>
+        <a class="button button-outline" href="/history">История</a>
+      </div>
+    </div>
+    <div class="session-report-layout">
+      <article class="score-ticket ticket ticket-notched">
+        <div class="ticket-topline"><span id="report-mode-label">РЕЗУЛЬТАТ РАЗБОРА</span><span class="serial" id="report-answer-count"></span></div>
+        <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">Оценка AI, ориентир</p></div><strong class="score-stamp" id="session-band">–</strong></div>
+        <div class="ticket-tear"></div>
+        <ul class="criteria" id="session-criteria"></ul>
+        <p class="score-disclaimer" id="session-disclaimer">Оценку ставит AI. Это ориентир, а не официальный результат IELTS.</p>
+      </article>
+      <div class="session-feedback"><h3>Советы</h3><ul id="session-feedback"></ul></div>
+    </div>
+    <p class="band-calculation" id="session-calculation"></p>
+    <div class="answer-review"><h3>Ответы тренировки</h3><div id="session-answers"></div></div>
+    <div class="answer-review"><h3>Разбор по частям</h3><div id="session-parts"></div></div>
+  </div>
+</section>
+<script type="application/json" id="report-data">{{ report | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', path='js/report.js') }}"></script>{% endblock %}

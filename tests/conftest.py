@@ -19,3 +19,20 @@ from app.main import app  # noqa: E402
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def user_client():
+    """A logged-in student who has agreed to voice recording."""
+    from uuid import uuid4
+
+    with TestClient(app) as test_client:
+        email = f"student-{uuid4().hex[:8]}@example.com"
+        response = test_client.post(
+            "/register",
+            data={"email": email, "password": "secret123", "password2": "secret123", "consent": "true"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        test_client.email = email
+        yield test_client

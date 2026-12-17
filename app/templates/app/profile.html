@@ -1,0 +1,46 @@
+{% extends "app_base.html" %}
+{% set active = 'profile' %}
+{% block page_title %}Профиль{% endblock %}
+
+{% block main %}
+<section class="section section-white">
+  <div class="container profile-container">
+    <h1 class="page-title">Профиль</h1>
+    {% if message == 'consent' %}<p class="form-ok" role="status">Настройка согласия сохранена.</p>{% endif %}
+    {% if message == 'confirm' %}<p class="form-error" role="alert">Для удаления введите свой email точно так, как при регистрации.</p>{% endif %}
+
+    <article class="profile-card ticket">
+      <h2>Аккаунт</h2>
+      <dl class="profile-facts">
+        <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
+        <div><dt>Зарегистрирован</dt><dd>{{ user.created_at | local('%d.%m.%Y') }}</dd></div>
+        <div><dt>Тренировок</dt><dd>{{ total }}</dd></div>
+      </dl>
+    </article>
+
+    <article class="profile-card ticket">
+      <h2>Согласие на запись голоса</h2>
+      <p>{% if user.consent_at %}Дано {{ user.consent_at | local('%d.%m.%Y') }}. Без согласия записывать ответы нельзя.{% else %}Не дано. Его попросят перед первой записью.{% endif %}</p>
+      <form method="post" action="/profile/consent">
+        {% if user.consent_at %}
+        <input type="hidden" name="consent" value="false">
+        <button class="button button-outline" type="submit">Отозвать согласие</button>
+        {% else %}
+        <input type="hidden" name="consent" value="true">
+        <button class="button button-apricot" type="submit">Дать согласие</button>
+        {% endif %}
+      </form>
+    </article>
+
+    <article class="profile-card ticket danger-card">
+      <h2>Удалить мои данные</h2>
+      <p>Удаляются аккаунт, все тренировки, расшифровки и оценки. Отменить это нельзя.</p>
+      <form method="post" action="/profile/delete" class="auth-form">
+        <div class="field"><label for="confirm_email">Для подтверждения введите свой email</label>
+          <input id="confirm_email" name="confirm_email" type="email" autocomplete="off" required></div>
+        <button class="button button-danger" type="submit">Удалить аккаунт и всю историю</button>
+      </form>
+    </article>
+  </div>
+</section>
+{% endblock %}

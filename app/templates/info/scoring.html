@@ -1,0 +1,57 @@
+{% extends "site_base.html" %}
+{% block title %}Оценка — IELTS Speaking AI{% endblock %}
+
+{% block hero %}
+<section class="page-hero">
+  <p class="eyebrow">Понятная обратная связь</p>
+  <h1>Оценка по 4 критериям</h1>
+  <p class="hero-lead">Так же, как на настоящем экзамене IELTS Speaking</p>
+</section>
+{% endblock %}
+
+{% block main %}
+<section class="section section-pale">
+  <div class="container">
+    <div class="score-layout">
+      <article class="score-ticket ticket ticket-notched">
+        <div class="ticket-topline"><span>РЕЗУЛЬТАТ РАЗБОРА</span><span class="serial">№ 0017-RES</span></div>
+        <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">Пример результата</p></div><strong class="score-stamp">6.5</strong></div>
+        <div class="ticket-tear"></div>
+        <ul class="criteria">
+          <li><span>Fluency and Coherence</span><b>6.5</b></li>
+          <li><span>Lexical Resource</span><b>6.0</b></li>
+          <li><span>Grammatical Range</span><b>6.5</b></li>
+          <li><span>Pronunciation</span><b>7.0</b></li>
+        </ul>
+      </article>
+      <div class="feedback-column">
+        <article class="feedback-card answer-card">
+          <span class="feedback-icon" aria-hidden="true">“</span>
+          <h3>Твой ответ</h3>
+          <p class="transcript">My older brother inspired me to learn how to play chess…</p>
+        </article>
+        <article class="feedback-card tip-card">
+          <span class="tip-mark" aria-hidden="true">✳</span>
+          <h3>Совет</h3>
+          <p>Добавь слова-связки и один конкретный пример</p>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-white">
+  <div class="container">
+    <div class="section-heading"><p class="eyebrow eyebrow-dark">Что оценивается</p><h2>Четыре критерия</h2></div>
+    <div class="info-grid">
+      <article class="feedback-card"><h3>Fluency and Coherence</h3><p>Насколько свободно и связно ты говоришь: паузы, заминки, слова-связки, логика ответа.</p></article>
+      <article class="feedback-card"><h3>Lexical Resource</h3><p>Запас слов: точность, разнообразие, устойчивые выражения, умение перефразировать.</p></article>
+      <article class="feedback-card"><h3>Grammatical Range and Accuracy</h3><p>Разные грамматические конструкции и то, сколько в них ошибок.</p></article>
+      <article class="feedback-card"><h3>Pronunciation</h3><p>Насколько тебя легко понять: звуки, ударения, интонация.</p></article>
+    </div>
+    <p class="page-note">Общий band — среднее четырёх критериев, округлённое до 0,5. Это ориентир от AI, а не официальный результат IELTS.</p>
+  </div>
+</section>
+
+{% include "_cta.html" %}
+{% endblock %}

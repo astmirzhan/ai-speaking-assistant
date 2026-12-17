@@ -1,0 +1,65 @@
+{% extends "app_base.html" %}
+{% set active = 'app' %}
+{% block page_title %}Выбор тренировки{% endblock %}
+
+{% block main %}
+<section class="section section-white">
+  <div class="container">
+    <div class="section-heading">
+      <p class="eyebrow eyebrow-dark">{{ user.email }}</p>
+      <h1 class="page-title">Что тренируем?</h1>
+      {% if limit_left is not none %}
+      <p class="page-note">Осталось тренировок на сегодня: <b>{{ limit_left }}</b></p>
+      {% endif %}
+    </div>
+    <div class="part-cards">
+      <article class="part-card ticket ticket-notched">
+        <div class="ticket-topline"><span>КРАТКОЕ ИНТЕРВЬЮ</span><span class="serial">№ P1</span></div>
+        <h3>Part 1</h3><p>Короткие вопросы о тебе, <span class="nowrap">4 вопроса</span></p>
+        <div class="ticket-tear"></div><a class="button button-outline" href="/practice?mode=part&amp;part=1">Начать Part 1</a>
+      </article>
+      <article class="part-card part-card-featured ticket ticket-notched">
+        <div class="ticket-topline"><span>МОНОЛОГ ПО КАРТОЧКЕ</span><span class="serial">№ P2</span></div>
+        <h3>Part 2</h3><p>Минута на подготовку, до 2 минут на ответ</p>
+        <div class="ticket-tear"></div><a class="button button-outline" href="/practice?mode=part&amp;part=2">Начать Part 2</a>
+      </article>
+      <article class="part-card ticket ticket-notched">
+        <div class="ticket-topline"><span>ОБСУЖДЕНИЕ</span><span class="serial">№ P3</span></div>
+        <h3>Part 3</h3><p>Обсуждение темы, <span class="nowrap">4 вопроса</span></p>
+        <div class="ticket-tear"></div><a class="button button-outline" href="/practice?mode=part&amp;part=3">Начать Part 3</a>
+      </article>
+    </div>
+    <article class="full-exam-ticket ticket ticket-notched">
+      <div><p class="ticket-topline">ПОЛНЫЙ SPEAKING TEST</p><h3>Все три части подряд</h3><p>9 ответов и общий анализ в конце</p></div>
+      <a class="button button-apricot" href="/practice?mode=full">Пройти полный тест</a>
+    </article>
+    <article class="weak-spots-card ticket">
+      <div><p class="ticket-topline">МОИ СЛАБЫЕ МЕСТА</p><h3>Вопросы на твои частые ошибки</h3>
+        <p>Появится, когда тренер накопит историю ответов. Пока ошибки из разборов сохраняются в истории.</p></div>
+      <span class="badge-soon">Скоро</span>
+    </article>
+  </div>
+</section>
+
+<section class="section section-pale">
+  <div class="container">
+    <div class="section-heading section-heading-row">
+      <h2>Последние тренировки</h2>
+      <a class="button button-outline" href="/history">Вся история</a>
+    </div>
+    {% if recent %}
+    <div class="recent-list">
+      {% for s in recent %}
+      <a class="recent-item ticket" href="/results/{{ s.id }}">
+        <span class="recent-mode">{{ mode_label(s.mode, s.part) }}</span>
+        <span class="recent-date">{{ s.created_at | local('%d.%m.%Y %H:%M') }}</span>
+        <strong class="recent-band">{{ '%.1f' % s.band }}</strong>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-note">Пока нет тренировок. Выбери часть выше и ответь на вопросы — разбор появится здесь.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -30,9 +30,11 @@ pytest
 
 ```
 app/
+  auth.py            # accounts: scrypt password hashes, login cookie, page/API guards
+  schema_upgrade.py  # adds new columns to old tables on start (create_all can't)
   main.py            # routes: /, /api/question, /api/session/*, /api/analyze, /api/signup, /health
   db.py              # SQLAlchemy engine (SQLite locally, PostgreSQL via DATABASE_URL)
-  models.py          # tables: signups, attempts (question, transcript, scores)
+  models.py          # tables: users, auth_sessions, practice_sessions, attempts, signups
   schemas.py         # sign-up validation (name, phone / @telegram / email)
   questions.py       # loads the question bank; ids are content hashes, stable when the list changes
   data/questions.json  # Part 1–3 questions (edit here)
@@ -42,11 +44,17 @@ app/
     scoring.py       # part-level IELTS review, JSON validation and model fallback
     prompts/examiner_prompt.md  # examiner instructions and response schema
   templates/
-    base.html        # layout: header, footer
-    index.html       # question block, record button, result block
+    base.html        # html skeleton
+    index.html       # landing for guests
+    app_base.html    # app layout: header with Тренировка / История / Профиль / Выйти
+    auth/            # login.html, register.html
+    app/             # home (choose part), practice, result, history, profile
   static/
-    css/style.css    # responsive styles
-    js/app.js        # mic recording (MediaRecorder), upload, result rendering
+    css/style.css    # shared styles
+    css/app.css      # app pages (forms, history table and chart, profile)
+    js/practice.js   # mic recording (MediaRecorder), session answers, analysis -> result page
+    js/report.js     # renders a saved report on the result page
+    js/landing.js    # «Записаться» form on the landing
 tests/               # pytest, uses a temporary SQLite file
 ```
 
@@ -60,6 +68,28 @@ tests/               # pytest, uses a temporary SQLite file
 - [x] Answers are transcribed during the session, but not scored or saved to `attempts` until all questions in the selected session are complete. Each part is reviewed as a whole; a full-test report averages the three part-level criterion scores.
 - [x] Real answer review (Gemini STT + LLM), with a configurable demo mode
 - [x] Sign-up form (name, contact) saved to DB
+- [x] Accounts (email + password), separate pages, history with chart, delete my data
+
+## Accounts and pages
+
+Guests see the landing page (`/`). Everything else needs an account (email + password):
+
+| Page | What it is |
+|---|---|
+| `/register`, `/login` | sign up (with voice-recording consent) and log in; `POST /logout` |
+| `/app` | choose Part 1 / 2 / 3 / full test, last 3 trainings |
+| `/practice?mode=part&part=1`, `/practice?mode=full` | question screen with recording (`static/js/practice.js`) |
+| `/results/{id}` | saved report of one training (`static/js/report.js`); only its owner can open it |
+| `/history` | all trainings: scores, error tags, chart |
+| `/profile` | consent on/off, «Удалить мои данные» (deletes the account and all history) |
+
+- A guest who opens a page is sent to `/login?next=...` and comes back after logging in.
+- Passwords are stored as scrypt hashes; the login cookie is HttpOnly, SameSite=Lax, 30 days.
+  On the server set `COOKIE_SECURE=1` (HTTPS).
+- Tables: `users`, `auth_sessions`, `practice_sessions` (mode, band, criteria, error tags, full report);
+  `attempts` got `user_id` and `practice_session_id`. Old tables are upgraded on start (`schema_upgrade.py`).
+- Error tags of every training are saved in `practice_sessions.tags` — ready for the «Мои слабые места» mode.
+- `DAILY_SESSION_LIMIT` limits finished trainings per user per day (0 = no limit).
 
 ## Gemini speech review
 

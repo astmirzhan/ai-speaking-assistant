@@ -1,0 +1,13 @@
+{# Call to action at the bottom of the info pages. #}
+<section class="section section-white">
+  <div class="container">
+    <article class="full-exam-ticket ticket ticket-notched">
+      <div><p class="ticket-topline">ПОПРОБУЙ САМ</p><h3>Вытяни билет и ответь голосом</h3><p>Регистрация занимает минуту, оценка приходит сразу после ответа</p></div>
+      {% if user %}
+      <a class="button button-apricot" href="/app">К тренировке</a>
+      {% else %}
+      <a class="button button-apricot" href="/register">Начать</a>
+      {% endif %}
+    </article>
+  </div>
+</section>

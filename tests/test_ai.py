@@ -84,13 +84,13 @@ async def test_score_raises_when_all_models_fail(monkeypatch):
         await run_score(monkeypatch, [scoring.ScoringError("HTTP 500")] * 4)
 
 
-def test_analyze_shows_friendly_error_when_ai_fails(client, monkeypatch):
+def test_analyze_shows_friendly_error_when_ai_fails(user_client, monkeypatch):
     async def broken(audio, content_type):
         raise stt.STTError("HTTP 503")
 
     monkeypatch.setattr(stt, "transcribe_detailed", broken)
     q = random_question(1)
-    r = client.post("/api/analyze", data={"question_id": q["id"], "consent": "true"}, files={"audio": WEBM})
+    r = user_client.post("/api/analyze", data={"question_id": q["id"], "consent": "true"}, files={"audio": WEBM})
     assert r.status_code == 502
 
 

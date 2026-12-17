@@ -27,11 +27,40 @@ def test_health(client):
     assert response.json() == {"status": "ok"}
 
 
-def test_index_renders_question_with_id(client):
+def test_landing_links_to_register_and_login(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert 'data-question-id="p' in response.text
-    assert 'id="record-btn"' in response.text
+    assert 'href="/register"' in response.text and 'href="/login"' in response.text
+    assert 'id="record-btn"' not in response.text  # practice lives on its own page now
+    # The menu opens separate pages instead of scrolling the landing.
+    for href in ("/how-it-works", "/scoring", "/faq"):
+        assert f'href="{href}"' in response.text
+    assert 'href="#how"' not in response.text and 'href="#faq"' not in response.text
+
+
+@pytest.mark.parametrize("path, title", [
+    ("/how-it-works", "Как это работает"),
+    ("/scoring", "Оценка по 4 критериям"),
+    ("/faq", "Вопросы"),
+])
+def test_info_pages_are_separate(client, path, title):
+    response = client.get(path)
+    assert response.status_code == 200
+    assert f"<h1>{title}</h1>" in response.text
+    assert f'href="{path}" aria-current="page"' in response.text
+    assert 'href="/register"' in response.text
+
+
+def test_info_pages_open_for_logged_in_user(user_client):
+    response = user_client.get("/faq")
+    assert response.status_code == 200
+    assert 'href="/app"' in response.text and 'href="/login"' not in response.text
+
+
+def test_practice_page_has_recorder(user_client):
+    response = user_client.get("/practice?mode=part&part=1")
+    assert response.status_code == 200
+    assert 'id="record-btn"' in response.text and 'data-mode="part"' in response.text
 
 
 @pytest.mark.parametrize("part", [1, 2, 3])
@@ -48,9 +77,9 @@ def test_question_api_rejects_unknown_part(client):
 # Answer analysis
 
 
-def test_analyze_returns_review_and_saves_attempt(client):
+def test_analyze_returns_review_and_saves_attempt(user_client):
     question = random_question(2)
-    response = post_answer(client, question["id"])
+    response = post_answer(user_client, question["id"])
     assert response.status_code == 200
     body = response.json()
     assert body["question_id"] == question["id"]
@@ -65,34 +94,34 @@ def test_analyze_returns_review_and_saves_attempt(client):
     assert saved[-1].score_json["band"] == body["band"]
 
 
-def test_analyze_accepts_safari_mp4(client):
+def test_analyze_accepts_safari_mp4(user_client):
     audio = ("answer.m4a", b"fake-audio-bytes", "audio/mp4")
-    assert post_answer(client, QUESTIONS[0]["id"], audio).status_code == 200
+    assert post_answer(user_client, QUESTIONS[0]["id"], audio).status_code == 200
 
 
-def test_analyze_unknown_question(client):
-    assert post_answer(client, "p1-nope").status_code == 404
+def test_analyze_unknown_question(user_client):
+    assert post_answer(user_client, "p1-nope").status_code == 404
 
 
-def test_analyze_requires_question_id(client):
-    response = client.post("/api/analyze", files={"audio": WEBM})
+def test_analyze_requires_question_id(user_client):
+    response = user_client.post("/api/analyze", files={"audio": WEBM})
     assert response.status_code == 422
 
 
-def test_analyze_rejects_non_audio(client):
+def test_analyze_rejects_non_audio(user_client):
     file = ("notes.txt", b"hello", "text/plain")
-    assert post_answer(client, QUESTIONS[0]["id"], file).status_code == 415
+    assert post_answer(user_client, QUESTIONS[0]["id"], file).status_code == 415
 
 
-def test_analyze_rejects_empty_audio(client):
+def test_analyze_rejects_empty_audio(user_client):
     audio = ("answer.webm", b"", "audio/webm")
-    assert post_answer(client, QUESTIONS[0]["id"], audio).status_code == 400
+    assert post_answer(user_client, QUESTIONS[0]["id"], audio).status_code == 400
 
 
-def test_analyze_rejects_too_large(client, monkeypatch):
+def test_analyze_rejects_too_large(user_client, monkeypatch):
     monkeypatch.setattr(main, "MAX_AUDIO_BYTES", 10)
     audio = ("answer.webm", b"x" * 11, "audio/webm")
-    assert post_answer(client, QUESTIONS[0]["id"], audio).status_code == 413
+    assert post_answer(user_client, QUESTIONS[0]["id"], audio).status_code == 413
 
 
 # Sign up

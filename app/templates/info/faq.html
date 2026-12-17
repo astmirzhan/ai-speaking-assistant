@@ -1,0 +1,27 @@
+{% extends "site_base.html" %}
+{% block title %}Вопросы — IELTS Speaking AI{% endblock %}
+
+{% block hero %}
+<section class="page-hero">
+  <p class="eyebrow">Хорошо знать</p>
+  <h1>Вопросы</h1>
+  <p class="hero-lead">Коротко о том, как устроен тренажёр</p>
+</section>
+{% endblock %}
+
+{% block main %}
+<section class="section section-pale">
+  <div class="container faq-page">
+    <div class="faq-list">
+      <details open><summary>Кто ставит оценку?</summary><p>Оценку ставит AI по четырём критериям IELTS Speaking. Это ориентир, а не официальный результат.</p></details>
+      <details><summary>Можно заниматься с телефона?</summary><p>Да, нужны только браузер и микрофон.</p></details>
+      <details><summary>Это официальный сайт IELTS?</summary><p>Нет, это независимый тренажёр.</p></details>
+      <details><summary>Зачем нужен аккаунт?</summary><p>Чтобы сохранять результаты и показывать в «Истории», как меняется твой band.</p></details>
+      <details><summary>Хранятся ли мои записи?</summary><p>Аудио нужно только для распознавания и после этого удаляется. Сохраняются текст ответа и оценка. В «Профиле» можно удалить все свои данные.</p></details>
+      <details><summary>Сколько длится полный тест?</summary><p>Примерно 11–14 минут: Part 1 — 4–5 минут, Part 2 — около 3–4 минут с подготовкой, Part 3 — 4–5 минут.</p></details>
+    </div>
+  </div>
+</section>
+
+{% include "_cta.html" %}
+{% endblock %}

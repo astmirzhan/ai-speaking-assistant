@@ -1,0 +1,67 @@
+{% extends "app_base.html" %}
+{% set active = 'history' %}
+{% block page_title %}История{% endblock %}
+
+{% set tag_names = {"articles": "Артикли", "past_tense": "Прошедшее время", "fillers": "Заминки",
+                    "short_answers": "Короткие ответы", "poor_vocabulary": "Бедная лексика"} %}
+
+{% block main %}
+<section class="section section-white">
+  <div class="container">
+    <div class="section-heading section-heading-row">
+      <h1 class="page-title">История тренировок</h1>
+      <a class="button button-apricot" href="/app">Новая тренировка</a>
+    </div>
+
+    {% if chart %}
+    <figure class="history-chart ticket">
+      <figcaption>Оценки по последним тренировкам</figcaption>
+      <div class="chart-scroll">
+      <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="График оценок по тренировкам">
+        {% for g in chart.grid %}
+        <line x1="{{ chart.pad }}" x2="{{ chart.width - chart.pad }}" y1="{{ g.y }}" y2="{{ g.y }}" class="chart-grid"/>
+        <text x="{{ chart.pad - 8 }}" y="{{ g.y }}" class="chart-axis" text-anchor="end" dominant-baseline="central">{{ g.v }}</text>
+        {% endfor %}
+        {% for s in chart.series %}
+        <polyline points="{{ s.points }}" fill="none" stroke="{{ s.colour }}" stroke-width="{{ 3 if s.main else 1.5 }}"
+                  stroke-linejoin="round" stroke-linecap="round" {% if not s.main %}stroke-dasharray="5 4"{% endif %}/>
+        {% endfor %}
+        {% for l in chart.labels %}
+        <text x="{{ l.x }}" y="{{ chart.height - 8 }}" class="chart-axis" text-anchor="middle">{{ l.text }}</text>
+        {% endfor %}
+      </svg>
+      </div>
+      <ul class="chart-legend">
+        {% for s in chart.series %}<li><span style="background: {{ s.colour }}"></span>{{ s.label }}</li>{% endfor %}
+      </ul>
+    </figure>
+    {% endif %}
+
+    {% if sessions %}
+    <div class="history-table-wrap">
+      <table class="history-table">
+        <thead><tr><th scope="col">Дата</th><th scope="col">Формат</th><th scope="col">Band</th>
+          <th scope="col">Fluency</th><th scope="col">Lexical</th><th scope="col">Grammar</th><th scope="col">Pronunciation</th>
+          <th scope="col">Ошибки</th><th scope="col"><span class="sr-only">Разбор</span></th></tr></thead>
+        <tbody>
+          {% for s in sessions %}
+          <tr>
+            <td>{{ s.created_at | local('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ mode_label(s.mode, s.part) }}</td>
+            <td><b>{{ '%.1f' % s.band }}</b></td>
+            {% for key in ["Fluency & Coherence", "Lexical Resource", "Grammatical Range & Accuracy", "Pronunciation"] %}
+            <td>{{ '%.1f' % s.criteria[key] if s.criteria.get(key) is not none else '—' }}</td>
+            {% endfor %}
+            <td>{% for t in s.tags or [] %}<span class="tag-chip">{{ tag_names.get(t, t) }}</span>{% else %}—{% endfor %}</td>
+            <td><a href="/results/{{ s.id }}">Разбор</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty-note">Здесь появятся пройденные тренировки с оценками и ошибками. <a href="/app">Начать первую</a></p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
