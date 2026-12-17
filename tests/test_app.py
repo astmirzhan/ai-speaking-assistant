@@ -11,7 +11,11 @@ WEBM = ("answer.webm", b"fake-audio-bytes", "audio/webm;codecs=opus")
 
 
 def post_answer(client, question_id, audio=WEBM):
-    return client.post("/api/analyze", data={"question_id": question_id}, files={"audio": audio})
+    return client.post(
+        "/api/analyze",
+        data={"question_id": question_id, "consent": "true"},
+        files={"audio": audio},
+    )
 
 
 # Pages

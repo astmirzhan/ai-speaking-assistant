@@ -6,6 +6,8 @@ from pathlib import Path
 # load_dotenv() does not override variables that are already set.
 _db_file = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_file}"
+# Existing route tests use deterministic demo responses unless a test opts into the API path.
+os.environ["AI_MOCK"] = "1"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

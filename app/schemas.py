@@ -1,6 +1,7 @@
 import re
+from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}$")
 TELEGRAM_RE = re.compile(r"^@[A-Za-z0-9_]{5,32}$")
@@ -29,3 +30,22 @@ class SignupIn(BaseModel):
         if TELEGRAM_RE.match(v) or EMAIL_RE.match(v):
             return v
         raise ValueError("Укажите телефон, @telegram или email")
+
+
+class WordTimingIn(BaseModel):
+    word: str = Field(max_length=100)
+    start: float = Field(ge=0, le=120)
+    end: float = Field(ge=0, le=120)
+
+
+class SessionAnswerIn(BaseModel):
+    question_id: str = Field(max_length=20)
+    transcript: str = Field(min_length=1, max_length=20000)
+    metrics: dict = Field(default_factory=dict)
+    word_timings: list[WordTimingIn] = Field(default_factory=list, max_length=2000)
+
+
+class SessionAnalysisIn(BaseModel):
+    mode: Literal["part", "full"]
+    part: int | None = None
+    answers: list[SessionAnswerIn] = Field(min_length=1, max_length=9)
