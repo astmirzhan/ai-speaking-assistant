@@ -1,0 +1,50 @@
+{% extends "app_base.html" %}
+{% block page_title %}Ручная оценка{% endblock %}
+
+{% block main %}
+<section class="section section-white">
+  <div class="container">
+    <div class="section-heading section-heading-row">
+      <div>
+        <p class="eyebrow eyebrow-dark">{{ session.created_at | local('%d.%m.%Y %H:%M') }} · ученик № {{ session.user_id }}</p>
+        <h1 class="page-title">Ручная оценка · {{ mode_label(session.mode, session.part) }}</h1>
+      </div>
+      <a class="button button-outline" href="/review">К очереди</a>
+    </div>
+    <p class="page-note review-intro">Прослушай все ответы целиком, как экзаменатор, и поставь оценку за всю попытку по четырём критериям. Если записи нет и произношение не оценить, оставь Pronunciation пустым: тогда общий band не выставится.</p>
+
+    <ol class="review-answers">
+      {% for a in session.result.answers %}
+      <li class="review-answer ticket">
+        <p class="review-question"><span class="status-chip">Part {{ a.part }}</span> {{ a.question }}</p>
+        {% if a.audio_ref %}<audio controls preload="none" src="/review/audio/{{ a.audio_ref }}" aria-label="Ответ {{ loop.index }}"></audio>{% endif %}
+        {% if a.transcript %}<p class="review-transcript">{{ a.transcript }}</p>
+        {% elif not a.audio_ref %}<p class="field-hint">Ни записи, ни текста нет.</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+
+    <form method="post" class="review-form ticket ticket-notched">
+      <h2>Оценка всей попытки</h2>
+      {% if error %}<p class="form-error" role="alert">Выбери балл по каждому критерию (Pronunciation можно оставить пустым).</p>{% endif %}
+      <div class="review-grid">
+        {% for name in criteria %}
+        <div class="field">
+          <label for="c{{ loop.index0 }}">{{ name }}</label>
+          <select id="c{{ loop.index0 }}" name="c{{ loop.index0 }}" {% if name != 'Pronunciation' %}required{% endif %}>
+            <option value="">{% if name == 'Pronunciation' %}Не оценивать{% else %}Выбери балл{% endif %}</option>
+            {% for b in choices %}<option value="{{ b }}">{{ '%.1f' % b }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="field">
+        <label for="comment">Совет ученику <span class="field-hint">(необязательно)</span></label>
+        <textarea id="comment" name="comment" rows="4" maxlength="2000" placeholder="Что получилось и что улучшить в первую очередь"></textarea>
+      </div>
+      <button class="button button-apricot" type="submit">Сохранить оценку</button>
+      <p class="field-hint">После сохранения записи удаляются с сервера, а ученик видит оценку в «Истории».</p>
+    </form>
+  </div>
+</section>
+{% endblock %}

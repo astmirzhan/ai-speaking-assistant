@@ -8,6 +8,9 @@ _db_file = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_file}"
 # Existing route tests use deterministic demo responses unless a test opts into the API path.
 os.environ["AI_MOCK"] = "1"
+# The delayed-grading loop is started by hand in tests; kept recordings go to a temp folder.
+os.environ["QUEUE_INTERVAL_MIN"] = "0"
+os.environ["PENDING_AUDIO_DIR"] = str(_db_file.parent / "pending")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

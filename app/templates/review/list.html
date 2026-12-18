@@ -1,0 +1,69 @@
+{% extends "app_base.html" %}
+{% block page_title %}Проверка{% endblock %}
+
+{% block main %}
+<section class="section section-white">
+  <div class="container">
+    <div class="section-heading section-heading-row">
+      <div>
+        <p class="eyebrow eyebrow-dark">Только для проверяющих</p>
+        <h1 class="page-title">Очередь и расход AI</h1>
+      </div>
+      <form method="post" action="/review/process">
+        <button class="button button-apricot" type="submit">Оценить очередь через AI сейчас</button>
+      </form>
+    </div>
+
+    {% if message == 'graded' %}<p class="form-ok" role="status">Оценка сохранена, ученик видит её в «Истории».</p>{% endif %}
+    {% if message == 'run' %}<p class="form-ok" role="status">Оценено через AI: {{ request.query_params.get('g', 0) }}. Ждут лимита или ответа Gemini: {{ request.query_params.get('w', 0) }}.</p>{% endif %}
+    {% if message == 'busy' %}<p class="form-ok" role="status">Очередь уже обрабатывается, обнови страницу через минуту.</p>{% endif %}
+    {% if message == 'gone' %}<p class="form-error" role="alert">Эта тренировка уже оценена или удалена.</p>{% endif %}
+
+    <h2 class="review-subtitle">Расход Gemini</h2>
+    <div class="history-table-wrap">
+      <table class="history-table usage-table">
+        <thead><tr><th scope="col">Операция</th><th scope="col">Сегодня</th><th scope="col">В этом месяце</th></tr></thead>
+        <tbody>
+          {% for row in usage %}
+          <tr>
+            <td>{{ row.label }}</td>
+            {% for period in ['day', 'month'] %}
+            {% set u = row[period] %}
+            <td class="{% if u.limit and u.used >= u.limit %}usage-full{% endif %}">
+              <b>{{ u.used }}</b> {% if u.limit %}из {{ u.limit }}{% else %}<span class="field-hint">без лимита</span>{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="page-note">Лимиты задаются в .env: AI_DAILY_TRANSCRIPTIONS, AI_MONTHLY_TRANSCRIPTIONS, AI_DAILY_ANALYSES, AI_MONTHLY_ANALYSES. Когда лимит исчерпан, новые тренировки попадают сюда, в очередь.</p>
+
+    <h2 class="review-subtitle">Очередь на оценку</h2>
+    {% if queued %}
+    <div class="history-table-wrap">
+      <table class="history-table">
+        <thead><tr><th scope="col">Дата</th><th scope="col">Формат</th><th scope="col">Ученик</th><th scope="col">Причина</th><th scope="col">Ответы</th><th scope="col"><span class="sr-only">Оценить</span></th></tr></thead>
+        <tbody>
+          {% for s in queued %}
+          {% set answers = s.result.answers %}
+          <tr>
+            <td>{{ s.created_at | local('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ mode_label(s.mode, s.part) }}</td>
+            <td>№ {{ s.user_id }}</td>
+            <td>{% if s.result.needs_manual %}Нужна ручная проверка{% elif s.result.reason == 'limit' %}Лимит AI{% else %}Gemini не ответил{% endif %}</td>
+            <td>{{ answers | selectattr('transcript') | list | length }} из {{ answers | length }} распознано</td>
+            <td><a href="/review/{{ s.id }}">Оценить вручную</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="page-note">Очередь сама оценивается через AI, когда лимит обновится и Gemini ответит. Записи хранятся не дольше {{ retention }} дней, потом тренировка помечается как «Не оценено».</p>
+    {% else %}
+    <p class="empty-note">Очередь пуста: все тренировки оценены.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

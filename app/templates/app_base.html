@@ -14,6 +14,7 @@
         <a href="/app" {% if active == 'app' %}aria-current="page"{% endif %}>Тренировка</a>
         <a href="/history" {% if active == 'history' %}aria-current="page"{% endif %}>История</a>
         <a href="/profile" {% if active == 'profile' %}aria-current="page"{% endif %}>Профиль</a>
+        {% if reviewer %}<a href="/review" {% if active == 'review' %}aria-current="page"{% endif %}>Проверка</a>{% endif %}
       </div>
       <form method="post" action="/logout" class="logout-form">
         <button class="button button-outline button-on-dark" type="submit">Выйти</button>

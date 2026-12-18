@@ -40,7 +40,8 @@ class WordTimingIn(BaseModel):
 
 class SessionAnswerIn(BaseModel):
     question_id: str = Field(max_length=20)
-    transcript: str = Field(min_length=1, max_length=20000)
+    transcript: str = Field(default="", max_length=20000)  # empty only when audio_ref is set
+    audio_ref: str | None = Field(default=None, max_length=32)  # recording kept on the server (queue)
     metrics: dict = Field(default_factory=dict)
     word_timings: list[WordTimingIn] = Field(default_factory=list, max_length=2000)
 

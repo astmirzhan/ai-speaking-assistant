@@ -61,6 +61,9 @@ class PracticeSession(Base):
     criteria: Mapped[dict] = mapped_column(JSONType)  # {"Fluency & Coherence": 6.0, ...}
     tags: Mapped[list] = mapped_column(JSONType, default=list)  # weak-spot tags found in this session
     result: Mapped[dict] = mapped_column(JSONType)  # the full report shown on the result page
+    # done = graded; queued = answers saved, waiting for AI (limit reached / Gemini down) or a reviewer;
+    # expired = nobody graded it before the audio retention period ended.
+    status: Mapped[str] = mapped_column(String(20), default="done", server_default="done", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
 
@@ -79,3 +82,30 @@ class Attempt(Base):
     practice_session_id: Mapped[int | None] = mapped_column(
         ForeignKey("practice_sessions.id", ondelete="CASCADE"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AIUsage(Base):
+    """One paid Gemini operation ("stt" or "analysis"), counted for the spending limit (app/budget.py).
+
+    Kept when an account is deleted (user_id is cleared), so the month's spending stays correct.
+    """
+
+    __tablename__ = "ai_usage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
+class QueuedAudio(Base):
+    """An answer recording kept on the server until its session is graded (then the file is deleted)."""
+
+    __tablename__ = "queued_audio"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # random reference given to the browser
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[str] = mapped_column(String(20))
+    path: Mapped[str] = mapped_column(String(300))
+    mime: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)

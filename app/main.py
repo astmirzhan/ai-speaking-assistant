@@ -1,26 +1,28 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
-import re
 
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 import os
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, schema_upgrade
+from app import auth, budget, pending, schema_upgrade
 from app.auth import LoginRequired, current_user, page_user, require_user
 from app.db import Base, engine, get_db
-from app.models import Attempt, AuthSession, PracticeSession, Signup, User
+from app.models import AIUsage, Attempt, AuthSession, PracticeSession, QueuedAudio, Signup, User
 from app.questions import find_question, random_question, session_questions
 from app.schemas import SessionAnalysisIn, SignupIn
 from app.services import scoring, stt
+from app.session_scoring import correction_timestamp, question_prompt, score_session  # noqa: F401
+from app.timeutil import LOCAL_TZ, day_start_utc, to_local  # noqa: F401
 
 BASE_DIR = Path(__file__).resolve().parent
 logger = logging.getLogger(__name__)
@@ -32,28 +34,16 @@ async def lifespan(app: FastAPI):
     added = schema_upgrade.upgrade(engine)  # new columns in old tables (see schema_upgrade.py)
     if added:
         logger.info("schema upgraded: %s", ", ".join(added))
+    queue_task = asyncio.create_task(pending.run_forever())  # delayed grading (app/pending.py)
     yield
+    queue_task.cancel()
 
 
 app = FastAPI(title="IELTS Speaking AI Trainer", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
-# Dates are stored in UTC and shown in the students' time zone (Kazakhstan by default).
-try:
-    from zoneinfo import ZoneInfo
-    LOCAL_TZ = ZoneInfo(os.getenv("APP_TIMEZONE", "Asia/Almaty"))
-except Exception:  # no time zone data on the machine
-    from datetime import timedelta
-    LOCAL_TZ = timezone(timedelta(hours=5))
-
-
-def to_local(dt: datetime) -> datetime:
-    if dt.tzinfo is None:  # SQLite returns naive UTC
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(LOCAL_TZ)
-
-
+# Dates are stored in UTC and shown in the students' time zone (Kazakhstan by default, app/timeutil.py).
 templates.env.filters["local"] = lambda dt, fmt="%d.%m.%Y %H:%M": to_local(dt).strftime(fmt) if dt else ""
 
 
@@ -64,7 +54,17 @@ async def login_required(request: Request, exc: LoginRequired):
 
 
 def render(request: Request, template: str, user: User | None = None, **context):
-    return templates.TemplateResponse(request, template, {"user": user, **context})
+    return templates.TemplateResponse(request, template,
+                                      {"user": user, "reviewer": is_reviewer(user),
+                                       "retention_days": pending.retention_days(), **context})
+
+
+def is_reviewer(user: User | None) -> bool:
+    """People who may grade queued sessions by hand: emails listed in REVIEWER_EMAILS (.env)."""
+    if user is None:
+        return False
+    allowed = {auth.normalize_email(e) for e in os.getenv("REVIEWER_EMAILS", "").split(",") if e.strip()}
+    return user.email in allowed
 
 
 MODE_LABELS = {("part", 1): "Part 1", ("part", 2): "Part 2", ("part", 3): "Part 3", ("full", None): "Полный тест"}
@@ -191,7 +191,7 @@ def history_page(request: Request, user: User = Depends(page_user), db: Session 
     rows = db.scalars(select(PracticeSession).where(PracticeSession.user_id == user.id)
                       .order_by(PracticeSession.created_at.desc())).all()
     return render(request, "app/history.html", user, sessions=rows, mode_label=mode_label,
-                  chart=history_chart(list(reversed(rows[:20]))))
+                  chart=history_chart([r for r in reversed(rows[:20]) if r.status == "done"]))
 
 
 @app.get("/profile", response_class=HTMLResponse)
@@ -222,6 +222,10 @@ def profile_delete(request: Request, confirm_email: str = Form(""), user: User =
 
 def delete_user_data(db: Session, user: User) -> None:
     # Explicit deletes: SQLite does not enforce ON DELETE CASCADE by default.
+    refs = db.scalars(select(QueuedAudio.id).where(QueuedAudio.user_id == user.id)).all()
+    pending.delete_audio(db, list(refs))  # kept recordings are files on disk, not only rows
+    # AI usage stays for the month's spending count, but no longer points to the person.
+    db.query(AIUsage).filter(AIUsage.user_id == user.id).update({AIUsage.user_id: None})
     db.execute(delete(Attempt).where(Attempt.user_id == user.id))
     db.execute(delete(PracticeSession).where(PracticeSession.user_id == user.id))
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
@@ -245,8 +249,7 @@ DAILY_SESSION_LIMIT = int(os.getenv("DAILY_SESSION_LIMIT", "0") or 0)
 def sessions_left_today(db: Session, user: User) -> int | None:
     if DAILY_SESSION_LIMIT <= 0:
         return None
-    today = datetime.now(LOCAL_TZ).date()  # «today» in the students' time zone
-    start = datetime.combine(today, time.min, tzinfo=LOCAL_TZ).astimezone(timezone.utc)
+    start = day_start_utc()  # «today» in the students' time zone
     done = db.scalar(select(func.count()).select_from(PracticeSession)
                      .where(PracticeSession.user_id == user.id, PracticeSession.created_at >= start))
     return max(DAILY_SESSION_LIMIT - (done or 0), 0)
@@ -328,41 +331,6 @@ async def read_audio(audio: UploadFile) -> tuple[bytes, str]:
     return data, content_type
 
 
-def question_prompt(question: dict) -> str:
-    if question["part"] == 2 and question.get("bullets"):
-        return "\n".join([question["text"], "You should say:",
-                          *[f"- {bullet}" for bullet in question["bullets"]],
-                          question.get("explain", "")]).strip()
-    return question["text"]
-
-
-def correction_timestamp(quote: str, word_timings: list) -> str | None:
-    """Find the quoted transcript words in STT timings and format their audio position."""
-    def tokens(value: str) -> list[str]:
-        return re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)?", (value or "").lower())
-
-    target = tokens(quote)
-    timed_words = [item.model_dump() if hasattr(item, "model_dump") else item for item in word_timings]
-    spoken = [tokens(item.get("word", "")) for item in timed_words]
-    spoken = [parts[0] if parts else "" for parts in spoken]
-    if not target or len(target) > len(spoken):
-        return None
-    matches = [i for i in range(len(spoken) - len(target) + 1) if spoken[i:i + len(target)] == target]
-    if len(matches) != 1:
-        return None
-    start = matches[0]
-    first = timed_words[start].get("start")
-    last = timed_words[start + len(target) - 1].get("end")
-    if first is None or last is None:
-        return None
-
-    def fmt(seconds: float) -> str:
-        seconds = max(0, int(float(seconds)))
-        return f"{seconds // 60:02d}:{seconds % 60:02d}"
-    left, right = fmt(first), fmt(last)
-    return left if left == right else f"{left}–{right}"
-
-
 @app.post("/api/session/transcribe")
 async def transcribe_session_answer(
     audio: UploadFile = File(...),
@@ -371,7 +339,11 @@ async def transcribe_session_answer(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
-    """Transcribe one answer without scoring or saving it before the session is complete."""
+    """Transcribe one answer without scoring or saving it before the session is complete.
+
+    If the AI limit is reached or Gemini does not answer, the recording is kept on the server
+    (pending=True) and the session will be graded later from the queue (app/pending.py).
+    """
     if not consent or user.consent_at is None:
         raise HTTPException(400, "Recording consent is required")
     if sessions_left_today(db, user) == 0:
@@ -380,11 +352,20 @@ async def transcribe_session_answer(
     if question is None:
         raise HTTPException(404, "Unknown question")
     data, content_type = await read_audio(audio)
+
+    def keep_for_later(reason: str) -> dict:
+        ref = pending.store_audio(db, user.id, question_id, data, content_type)
+        return {"question_id": question_id, "transcript": "", "metrics": {}, "word_timings": [],
+                "pending": True, "audio_ref": ref, "reason": reason}
+
+    if not budget.available(db, "stt"):
+        return keep_for_later("limit")
+    budget.record(db, "stt", user.id)
     try:
         recognized = await stt.transcribe_detailed(data, content_type)
     except stt.STTError as e:
-        logger.warning("session transcription failed: %s", e)
-        raise HTTPException(502, "Не удалось распознать ответ. Попробуйте ещё раз чуть позже.") from e
+        logger.warning("session transcription failed, answer kept for the queue: %s", e)
+        return keep_for_later("unavailable")
     transcript = recognized["text"].strip()
     if not transcript:
         raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
@@ -395,7 +376,11 @@ async def transcribe_session_answer(
 @app.post("/api/session/analyze")
 async def analyze_session(payload: SessionAnalysisIn, user: User = Depends(require_user),
                           db: Session = Depends(get_db)):
-    """Score and persist answers only after a complete one-part or full-test session."""
+    """Score and persist answers only after a complete one-part or full-test session.
+
+    When some answers are still audio only, the AI limit is reached or the AI fails,
+    the session is saved as «queued» instead of returning an error.
+    """
     answers = payload.answers
     if payload.mode == "full" and payload.part is not None:
         raise HTTPException(422, "A full test does not accept a part parameter")
@@ -409,52 +394,41 @@ async def analyze_session(payload: SessionAnalysisIn, user: User = Depends(requi
     questions = [find_question(answer.question_id) for answer in answers]
     if any(question is None for question in questions):
         raise HTTPException(404, "Unknown question in session")
-    if any(not answer.transcript.strip() for answer in answers):
-        raise HTTPException(422, "Every answer must contain a transcript")
+    for answer in answers:
+        if answer.transcript.strip():
+            continue
+        kept = db.get(QueuedAudio, answer.audio_ref) if answer.audio_ref else None
+        if kept is None or kept.user_id != user.id or kept.question_id != answer.question_id:
+            raise HTTPException(422, "Every answer must contain a transcript")
 
     actual_parts = [question["part"] for question in questions]
     expected_parts = [1, 1, 1, 1, 2, 3, 3, 3, 3] if payload.mode == "full" else [payload.part] * expected_count
     if actual_parts != expected_parts:
         raise HTTPException(422, "Answers do not match the selected session")
 
-    full = payload.mode == "full"
-    prompts = [question_prompt(q) for q in questions]
-    if full:
-        prompts = [f"Part {q['part']}: {prompt}" for q, prompt in zip(questions, prompts)]
-    try:
-        result = await scoring.score_part(prompts, [a.transcript.strip() for a in answers],
-                                          part=payload.part or 0, metrics=[a.metrics for a in answers])
-        for correction in result["details"].get("corrections", []):
-            answer = answers[correction["question"] - 1]
-            correction["timestamp"] = correction_timestamp(correction["original"], answer.word_timings)
-    except scoring.ScoringError as e:
-        logger.warning("session scoring failed: %s", e)
-        raise HTTPException(502, "Не удалось разобрать ответы. Попробуйте ещё раз чуть позже.") from e
+    data = [{"question_id": a.question_id, "transcript": a.transcript.strip(), "metrics": a.metrics,
+             "word_timings": [w.model_dump() for w in a.word_timings], "audio_ref": a.audio_ref}
+            for a in answers]
 
-    review = {"part": payload.part, **result}
-    scored_answers = [{"question_id": a.question_id, "part": q["part"], "question": prompt,
-                       "transcript": a.transcript.strip(), "metrics": a.metrics}
-                      for a, q, prompt in zip(answers, questions, prompts)]
-    rows = [Attempt(question_id=a.question_id, question=prompt, transcript=a.transcript.strip(),
-                    score_json=review, user_id=user.id) for a, prompt in zip(answers, prompts)]
-    criteria = result["criteria"]
-    mean_score = sum(criteria.values()) / len(criteria) if result["band"] is not None else None
-    report = {
-        "mode": payload.mode,
-        "part": payload.part,
-        "answer_count": len(scored_answers),
-        "band": result["band"],
-        "mean_score": mean_score,
-        "criteria": criteria,
-        "feedback": result["feedback"],
-        "answers": scored_answers,
-        "parts": [review],
-        "disclaimer": scoring.DISCLAIMER,
-    }
-    tags = sorted({t.get("tag") for t in result["details"].get("error_tags", [])
-                   if isinstance(t, dict) and t.get("tag")})
+    def queued(reason: str) -> dict:
+        session_id = pending.queue_session(db, user.id, payload.mode, payload.part, data, reason)
+        return {"queued": True, "reason": reason, "session_id": session_id, "result_url": f"/results/{session_id}"}
+
+    if any(not a["transcript"] for a in data):  # some answers are audio only
+        return queued("unavailable" if budget.available(db, "stt") else "limit")
+    if not budget.available(db, "analysis"):
+        return queued("limit")
+    budget.record(db, "analysis", user.id)
+    try:
+        report, tags = await score_session(payload.mode, payload.part, data)
+    except scoring.ScoringError as e:
+        logger.warning("session scoring failed, session queued: %s", e)
+        return queued("unavailable")
+
+    rows = [Attempt(question_id=a["question_id"], question=item["question"], transcript=a["transcript"],
+                    score_json=report["parts"][0], user_id=user.id) for a, item in zip(data, report["answers"])]
     session_row = PracticeSession(user_id=user.id, mode=payload.mode, part=payload.part,
-                                  band=report["band"], criteria=criteria, tags=tags, result=report)
+                                  band=report["band"], criteria=report["criteria"], tags=tags, result=report)
     session_id = await run_in_threadpool(save_session, db, session_row, rows)
     return {**report, "session_id": session_id, "result_url": f"/results/{session_id}"}
 
@@ -495,6 +469,9 @@ async def analyze(
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio too large")
 
+    if not (budget.available(db, "stt") and budget.available(db, "analysis")):
+        raise HTTPException(503, "Лимит AI-оценок на сегодня исчерпан. Попробуйте позже.")
+    budget.record(db, "stt", user.id)
     try:
         recognized = await stt.transcribe_detailed(data, content_type)
     except stt.STTError as e:
@@ -503,6 +480,7 @@ async def analyze(
     transcript = recognized["text"].strip()
     if not transcript:
         raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
+    budget.record(db, "analysis", user.id)
     try:
         result = await scoring.score(question_prompt(question), transcript,
                                      part=question["part"], metrics=stt.speech_metrics(recognized))
@@ -513,6 +491,89 @@ async def analyze(
     await run_in_threadpool(save_attempt, db, question_id, question["text"], transcript, result, user.id)
 
     return {"question_id": question_id, "transcript": transcript, **result}
+
+
+# ---------- review: the queue, AI spending and manual grading (REVIEWER_EMAILS) ----------
+
+BAND_CHOICES = [x / 2 for x in range(0, 19)]  # 0.0 … 9.0 in steps of 0.5
+
+
+def reviewer_user(user: User = Depends(page_user)) -> User:
+    if not is_reviewer(user):
+        raise HTTPException(404, "Not found")  # the page does not exist for students
+    return user
+
+
+@app.get("/review", response_class=HTMLResponse)
+def review_list(request: Request, user: User = Depends(reviewer_user), db: Session = Depends(get_db)):
+    queued = db.scalars(select(PracticeSession).where(PracticeSession.status == "queued")
+                        .order_by(PracticeSession.created_at)).all()
+    return render(request, "review/list.html", user, active="review", queued=queued, usage=budget.summary(db),
+                  mode_label=mode_label, retention=pending.retention_days(), message=request.query_params.get("m"))
+
+
+@app.post("/review/process")
+async def review_process(user: User = Depends(reviewer_user)):
+    """«Оценить очередь сейчас»: the same run the background loop does."""
+    stats = await pending.process_queue()
+    if stats.get("skipped"):
+        return RedirectResponse("/review?m=busy", status_code=303)
+    return RedirectResponse(f"/review?m=run&g={stats['graded']}&w={stats['waiting']}", status_code=303)
+
+
+@app.get("/review/{session_id:int}", response_class=HTMLResponse)
+def review_session(request: Request, session_id: int, user: User = Depends(reviewer_user),
+                   db: Session = Depends(get_db)):
+    row = db.get(PracticeSession, session_id)
+    if row is None or row.status != "queued":
+        return RedirectResponse("/review?m=gone", status_code=303)
+    return render(request, "review/session.html", user, active="review", session=row, mode_label=mode_label,
+                  criteria=scoring.CRITERIA, choices=BAND_CHOICES, error=request.query_params.get("e"))
+
+
+@app.post("/review/{session_id:int}")
+async def review_grade(request: Request, session_id: int, user: User = Depends(reviewer_user),
+                       db: Session = Depends(get_db)):
+    """Manual grade: four criteria (pronunciation may be left out) and a comment for the student."""
+    row = db.get(PracticeSession, session_id)
+    if row is None or row.status != "queued":
+        return RedirectResponse("/review?m=gone", status_code=303)
+    form = await request.form()
+    criteria = {}
+    for index, name in enumerate(scoring.CRITERIA):
+        value = str(form.get(f"c{index}", "")).strip()
+        if value == "" and name == "Pronunciation":
+            criteria[name] = None  # e.g. no recording left to listen to
+            continue
+        try:
+            criteria[name] = float(value)
+        except ValueError:
+            return RedirectResponse(f"/review/{session_id}?e=criteria", status_code=303)
+        if criteria[name] not in BAND_CHOICES:
+            return RedirectResponse(f"/review/{session_id}?e=criteria", status_code=303)
+    comment = str(form.get("comment", "")).strip()[:2000]
+    band = scoring.overall_band(criteria)
+    scored = [v for v in criteria.values() if v is not None]
+    report = {
+        "mode": row.mode, "part": row.part, "answer_count": len(row.result.get("answers", [])),
+        "band": band, "mean_score": sum(scored) / len(scored) if band is not None else None,
+        "criteria": criteria, "feedback": [comment] if comment else [],
+        "answers": [{"question_id": a["question_id"], "part": a["part"], "question": a["question"],
+                     "transcript": a.get("transcript") or "(ответ прослушан проверяющим)",
+                     "metrics": a.get("metrics") or {}} for a in row.result.get("answers", [])],
+        "parts": [], "graded_by": "manual",
+        "disclaimer": "Оценку поставил проверяющий вручную. Это ориентир, а не официальный результат IELTS.",
+    }
+    pending.finish_session(db, row, report, tags=[])
+    return RedirectResponse("/review?m=graded", status_code=303)
+
+
+@app.get("/review/audio/{ref}")
+def review_audio(ref: str, user: User = Depends(reviewer_user), db: Session = Depends(get_db)):
+    kept = db.get(QueuedAudio, ref)
+    if kept is None or not Path(kept.path).exists():
+        raise HTTPException(404, "Запись уже удалена")
+    return FileResponse(kept.path, media_type=kept.mime)
 
 
 @app.post("/api/signup", status_code=201)

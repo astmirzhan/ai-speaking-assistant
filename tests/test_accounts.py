@@ -201,7 +201,8 @@ def test_schema_upgrade_adds_columns_to_old_attempts_table(tmp_path):
     Table("attempts", meta, Column("id", Integer, primary_key=True), Column("question_id", String(20)))
     meta.create_all(engine)
 
-    assert set(schema_upgrade.upgrade(engine)) == {"attempts.user_id", "attempts.practice_session_id"}
+    assert set(schema_upgrade.upgrade(engine)) == {"attempts.user_id", "attempts.practice_session_id",
+                                                   "practice_sessions.status"}
     columns = {c["name"] for c in inspect(engine).get_columns("attempts")}
     assert {"user_id", "practice_session_id"} <= columns
     assert schema_upgrade.upgrade(engine) == []  # second run changes nothing
@@ -226,7 +227,8 @@ def test_schema_upgrade_makes_band_nullable_and_keeps_rows(tmp_path):
     assert band["nullable"]
     with engine.begin() as conn:
         assert conn.execute(text("SELECT band FROM practice_sessions WHERE id = 1")).scalar() == 6.5
-        conn.execute(text("INSERT INTO practice_sessions VALUES (2, 1, 'full', NULL, NULL, '{}', '[]', '{}', '2026-12-18')"))
+        conn.execute(text("INSERT INTO practice_sessions (id, user_id, mode, part, band, criteria, tags, result, created_at)"
+                          " VALUES (2, 1, 'full', NULL, NULL, '{}', '[]', '{}', '2026-12-18')"))
     attempts_fk = inspect(engine).get_foreign_keys("attempts")
     assert any(fk["referred_table"] == "practice_sessions" for fk in attempts_fk)
     assert schema_upgrade.upgrade(engine) == []

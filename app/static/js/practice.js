@@ -255,8 +255,12 @@ async function transcribeAnswer(audio, mime) {
       transcript: data.transcript,
       metrics: data.metrics || {},
       word_timings: data.word_timings || [],
+      audio_ref: data.audio_ref || null,
     };
-    statusEl.textContent = "Ответ сохранён для общего разбора.";
+    // pending: the AI limit is reached or Gemini is down; the recording is kept and graded later.
+    statusEl.textContent = data.pending
+      ? "Сервис оценки сейчас недоступен. Ответ сохранён, оценка придёт позже."
+      : "Ответ сохранён для общего разбора.";
     nextAnswerButton.textContent = sessionIndex === sessionQuestions.length - 1
       ? "Завершить и получить анализ"
       : "Следующий вопрос";
@@ -287,7 +291,7 @@ async function finishSession() {
     const report = await response.json();
     sessionAnswersForExport = sessionAnswers;
     sessionAnswers = [];  // saved on the server: leaving the page is safe now
-    if (comparisonClips && comparisonClips.length === sessionQuestions.length) showExportPanel(report);
+    if (!report.queued && comparisonClips && comparisonClips.length === sessionQuestions.length) showExportPanel(report);
     else window.location.href = report.result_url;
   } catch {
     statusEl.textContent = "Не удалось получить анализ. Ответы остались в этой вкладке — попробуй ещё раз.";

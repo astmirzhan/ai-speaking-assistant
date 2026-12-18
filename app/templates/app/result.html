@@ -15,10 +15,25 @@
         <a class="button button-outline" href="/history">История</a>
       </div>
     </div>
+    {% if session.status == 'queued' %}
+    <article class="queue-notice ticket ticket-notched">
+      <p class="ticket-topline">В ОЧЕРЕДИ НА ОЦЕНКУ</p>
+      <h2>Ответы сохранены, оценка будет чуть позже</h2>
+      <p>{% if report.reason == 'limit' %}Сейчас исчерпан лимит AI-оценок.{% else %}Сервис оценки сейчас не отвечает.{% endif %}
+         Как только он снова будет доступен, тренировка оценится автоматически, обычно в течение дня. Результат появится здесь и в «Истории».</p>
+      <p class="queue-note">Записи, которые ещё не распознаны, временно хранятся на сервере и удаляются сразу после оценки.</p>
+    </article>
+    {% elif session.status == 'expired' %}
+    <article class="queue-notice ticket ticket-notched">
+      <p class="ticket-topline">НЕ ОЦЕНЕНО</p>
+      <h2>Эту тренировку не удалось оценить</h2>
+      <p>Сервис оценки был недоступен слишком долго, записи удалены. Пройди тренировку ещё раз — извини за неудобство.</p>
+    </article>
+    {% else %}
     <div class="session-report-layout">
       <article class="score-ticket ticket ticket-notched">
         <div class="ticket-topline"><span id="report-mode-label">РЕЗУЛЬТАТ РАЗБОРА</span><span class="serial" id="report-answer-count"></span></div>
-        <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">Оценка AI, ориентир</p></div><strong class="score-stamp" id="session-band">–</strong></div>
+        <div class="score-summary"><div><p class="ticket-label">Overall band</p><p class="sample-label">{% if report.graded_by == 'manual' %}Оценка проверяющего{% else %}Оценка AI, ориентир{% endif %}</p></div><strong class="score-stamp" id="session-band">–</strong></div>
         <div class="ticket-tear"></div>
         <ul class="criteria" id="session-criteria"></ul>
         <p class="score-disclaimer" id="session-disclaimer">Оценку ставит AI. Это ориентир, а не официальный результат IELTS.</p>
@@ -27,10 +42,11 @@
     </div>
     <p class="band-calculation" id="session-calculation"></p>
     <div class="answer-review"><h3>Ответы тренировки</h3><div id="session-answers"></div></div>
-    <div class="answer-review"><h3>Оценка по критериям</h3><div id="session-parts"></div></div>
+    <div class="answer-review{% if not report.parts %} hidden{% endif %}"><h3>Оценка по критериям</h3><div id="session-parts"></div></div>
+    {% endif %}
   </div>
 </section>
-<script type="application/json" id="report-data">{{ report | tojson }}</script>
+{% if session.status == 'done' %}<script type="application/json" id="report-data">{{ report | tojson }}</script>{% endif %}
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('static', path='js/report.js') }}"></script>{% endblock %}
+{% block scripts %}{% if session.status == 'done' %}<script src="{{ url_for('static', path='js/report.js') }}"></script>{% endif %}{% endblock %}

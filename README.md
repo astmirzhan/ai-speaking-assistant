@@ -32,9 +32,13 @@ pytest
 app/
   auth.py            # accounts: scrypt password hashes, login cookie, page/API guards
   schema_upgrade.py  # adds new columns to old tables on start (create_all can't)
-  main.py            # routes: /, /api/question, /api/session/*, /api/analyze, /api/signup, /health
+  budget.py          # AI spending limit: counts Gemini calls per day / month (.env thresholds)
+  pending.py         # queue: keeps answers when the limit is reached or Gemini is down, grades later
+  session_scoring.py # scores a finished session (used by /api/session/analyze and the queue)
+  timeutil.py        # local time zone, start of day / month
+  main.py            # routes: pages, /review, /api/question, /api/session/*, /api/analyze, /api/signup, /health
   db.py              # SQLAlchemy engine (SQLite locally, PostgreSQL via DATABASE_URL)
-  models.py          # tables: users, auth_sessions, practice_sessions, attempts, signups
+  models.py          # tables: users, auth_sessions, practice_sessions, attempts, signups, ai_usage, queued_audio
   schemas.py         # sign-up validation (name, phone / @telegram / email)
   questions.py       # loads the question bank; ids are content hashes, stable when the list changes
   data/questions.json  # Part 1–3 questions (edit here)
@@ -49,6 +53,8 @@ app/
     app_base.html    # app layout: header with Тренировка / История / Профиль / Выйти
     auth/            # login.html, register.html
     app/             # home (choose part), practice, result, history, profile
+    info/            # how it works, scoring, FAQ (public)
+    review/          # queue, AI spending and manual grading (REVIEWER_EMAILS only)
   static/
     css/style.css    # shared styles
     css/app.css      # app pages (forms, history table and chart, profile)
@@ -69,6 +75,7 @@ tests/               # pytest, uses a temporary SQLite file
 - [x] Real answer review (Gemini STT + LLM), with a configurable demo mode
 - [x] Sign-up form (name, contact) saved to DB
 - [x] Accounts (email + password), separate pages, history with chart, delete my data
+- [x] AI spending limit and backup plan: queue with delayed AI grading and manual review (`/review`)
 
 ## Accounts and pages
 
@@ -90,6 +97,46 @@ Guests see the landing page (`/`). Everything else needs an account (email + pas
   `attempts` got `user_id` and `practice_session_id`. Old tables are upgraded on start (`schema_upgrade.py`).
 - Error tags of every training are saved in `practice_sessions.tags` — ready for the «Мои слабые места» mode.
 - `DAILY_SESSION_LIMIT` limits finished trainings per user per day (0 = no limit).
+
+## Лимит трат и запасной план
+
+Два уровня защиты от лишних трат на Gemini.
+
+**1. Потолок в Google (настоящие деньги).** Владелец ключа (проект в Google AI Studio)
+ставит месячный лимит: AI Studio → вкладка **Spend** → **Monthly spend cap**. Лимит
+срабатывает с задержкой в несколько минут, поэтому ставьте его чуть ниже допустимой суммы.
+Когда лимит достигнут, Gemini перестаёт отвечать до следующего месяца или до повышения
+лимита, а сайт переводит новые тренировки в очередь (см. ниже), ничего не теряя.
+
+**2. Лимит в самом сайте** (`app/budget.py`, таблица `ai_usage`). Считаются две операции:
+одно распознавание ответа (`stt`) и один AI-разбор законченной части или полного теста
+(`analysis`). Пороги в `.env`, 0 — без лимита:
+
+| Переменная | Что ограничивает |
+|---|---|
+| `AI_DAILY_TRANSCRIPTIONS`, `AI_MONTHLY_TRANSCRIPTIONS` | распознавания ответов за день / месяц |
+| `AI_DAILY_ANALYSES`, `AI_MONTHLY_ANALYSES` | AI-разборы тренировок за день / месяц |
+
+Сутки и месяц считаются по `APP_TIMEZONE`. Полный тест = 9 распознаваний + 1 разбор,
+Part 1 или Part 3 = 4 + 1, Part 2 = 1 + 1. `DAILY_SESSION_LIMIT` по-прежнему ограничивает
+тренировки одного ученика в день.
+
+**Запасной план: очередь** (`app/pending.py`). Если лимит исчерпан или Gemini не ответил:
+
+- ответ сохраняется как аудиофайл в `PENDING_AUDIO_DIR` (по умолчанию `uploads/pending/`,
+  папка в `.gitignore`), а законченная тренировка получает статус `queued`;
+- ученик видит «Ответы сохранены, оценка будет чуть позже», в «Истории» — «В очереди»;
+- каждые `QUEUE_INTERVAL_MIN` минут сайт сам пробует оценить очередь через AI, как только
+  лимит позволяет и Gemini отвечает; после оценки аудио удаляется;
+- через `PENDING_AUDIO_DAYS` дней неоценённая тренировка становится «Не оценено», аудио удаляется.
+
+**Ручная проверка** (`/review`): видна только аккаунтам из `REVIEWER_EMAILS`. Там расход
+за день и месяц, очередь, кнопка «Оценить очередь через AI сейчас» и ручная оценка:
+прослушать ответы и поставить баллы по 4 критериям и совет ученику. Pronunciation можно
+не ставить (тогда общий band не выставляется). После сохранения аудио удаляется.
+
+Фоновая обработка очереди рассчитана на один процесс uvicorn. При нескольких воркерах
+оставьте `QUEUE_INTERVAL_MIN` больше 0 только у одного или запускайте очередь отдельно.
 
 ## Gemini speech review
 

@@ -15,6 +15,9 @@ NEW_COLUMNS = {
         ("user_id", "INTEGER REFERENCES users(id) ON DELETE CASCADE"),
         ("practice_session_id", "INTEGER REFERENCES practice_sessions(id) ON DELETE CASCADE"),
     ],
+    "practice_sessions": [
+        ("status", "VARCHAR(20) NOT NULL DEFAULT 'done'"),
+    ],
 }
 
 
