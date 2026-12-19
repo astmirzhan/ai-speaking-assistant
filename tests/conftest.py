@@ -10,6 +10,8 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_db_file}"
 os.environ["AI_MOCK"] = "1"
 # The delayed-grading loop is started by hand in tests; kept recordings go to a temp folder.
 os.environ["QUEUE_INTERVAL_MIN"] = "0"
+# Tests run in demo mode but still check the AI limits, so demo calls are counted here.
+os.environ["AI_COUNT_MOCK_USAGE"] = "1"
 os.environ["PENDING_AUDIO_DIR"] = str(_db_file.parent / "pending")
 
 import pytest  # noqa: E402

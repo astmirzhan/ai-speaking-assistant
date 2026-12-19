@@ -79,8 +79,20 @@ def available(db: Session, kind: str, count: int = 1) -> bool:
     return True
 
 
+def counting_disabled() -> bool:
+    """Demo mode (AI_MOCK=1) sends nothing to Gemini, so it must not use up limits or skew prices.
+
+    Tests switch counting back on with AI_COUNT_MOCK_USAGE=1 to check the limits themselves.
+    """
+    from app.services import ai_config as cfg
+
+    return cfg.AI_MOCK and os.getenv("AI_COUNT_MOCK_USAGE") != "1"
+
+
 def record(db: Session, kind: str, user_id: int | None = None, count: int = 1) -> None:
     """Count operations that were actually sent to Gemini (successful or not: both cost money)."""
+    if counting_disabled():
+        return
     db.add_all(AIUsage(kind=kind, user_id=user_id) for _ in range(count))
     db.commit()
 

@@ -163,3 +163,14 @@ def test_deleting_account_keeps_spending_but_not_the_person(user_client):
     with SessionLocal() as db:
         assert db.query(AITokens).count() == before
         assert db.query(AITokens).filter(AITokens.user_id == uid).count() == 0
+
+
+def test_demo_mode_does_not_use_up_limits(user_client, monkeypatch):
+    """Without AI_COUNT_MOCK_USAGE a demo training (AI_MOCK=1) is not counted: Gemini was not called."""
+    from tests.test_budget_queue import analyze, record_part1, used_now
+
+    monkeypatch.delenv("AI_COUNT_MOCK_USAGE")
+    stt_before, analysis_before = used_now("stt"), used_now("analysis")
+    result = analyze(user_client, record_part1(user_client))
+    assert "band" in result
+    assert (used_now("stt"), used_now("analysis")) == (stt_before, analysis_before)
