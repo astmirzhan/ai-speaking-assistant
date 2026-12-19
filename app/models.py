@@ -109,3 +109,19 @@ class QueuedAudio(Base):
     path: Mapped[str] = mapped_column(String(300))
     mime: Mapped[str] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
+class AITokens(Base):
+    """Tokens of one Gemini call and its price (app/usage.py); kind is the operation: stt or analysis."""
+
+    __tablename__ = "ai_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    model: Mapped[str] = mapped_column(String(60))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    audio_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)  # includes «thinking» tokens
+    cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)  # None: no price for the model
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)

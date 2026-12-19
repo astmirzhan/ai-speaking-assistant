@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx2
 
+from app import usage
 from app.services import ai_config as cfg
 
 CRITERIA = (
@@ -251,7 +252,9 @@ async def _call(client, model: str, system: str, user: str, *, max_tokens: int =
         r = await client.post(url, headers=headers, json=body)
     if r.status_code >= 400:
         raise ScoringError(f"{model}: HTTP {r.status_code}: {r.text[:300]}")
-    return r.json()["choices"][0]["message"]["content"]
+    data = r.json()
+    usage.note(model, data)  # token counter (app/usage.py)
+    return data["choices"][0]["message"]["content"]
 
 
 async def _ask_llm(questions: list[str], transcripts: list[str], part: int,

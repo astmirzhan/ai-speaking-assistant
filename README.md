@@ -32,13 +32,14 @@ pytest
 app/
   auth.py            # accounts: scrypt password hashes, login cookie, page/API guards
   schema_upgrade.py  # adds new columns to old tables on start (create_all can't)
-  budget.py          # AI spending limit: counts Gemini calls per day / month (.env thresholds)
+  budget.py          # AI spending limit: Gemini calls and dollars per day / month (.env thresholds)
+  usage.py           # token counter: input / audio / output tokens of every Gemini call and their price
   pending.py         # queue: keeps answers when the limit is reached or Gemini is down, grades later
   session_scoring.py # scores a finished session (used by /api/session/analyze and the queue)
   timeutil.py        # local time zone, start of day / month
   main.py            # routes: pages, /review, /api/question, /api/session/*, /api/analyze, /api/signup, /health
   db.py              # SQLAlchemy engine (SQLite locally, PostgreSQL via DATABASE_URL)
-  models.py          # tables: users, auth_sessions, practice_sessions, attempts, signups, ai_usage, queued_audio
+  models.py          # tables: users, auth_sessions, practice_sessions, attempts, signups, ai_usage, ai_tokens, queued_audio
   schemas.py         # sign-up validation (name, phone / @telegram / email)
   questions.py       # loads the question bank; ids are content hashes, stable when the list changes
   data/questions.json  # Part 1–3 questions (edit here)
@@ -120,6 +121,14 @@ Guests see the landing page (`/`). Everything else needs an account (email + pas
 Сутки и месяц считаются по `APP_TIMEZONE`. Полный тест = 9 распознаваний + 1 разбор,
 Part 1 или Part 3 = 4 + 1, Part 2 = 1 + 1. `DAILY_SESSION_LIMIT` по-прежнему ограничивает
 тренировки одного ученика в день.
+
+**Счётчик токенов и цены** (`app/usage.py`, таблица `ai_tokens`). После каждого ответа Gemini
+сохраняются модель, входные токены (текст и аудио отдельно) и выходные токены (вместе с
+«размышлениями» модели, Google считает их как выход). Цена считается по `AI_PRICES` в `.env`
+(долларов за 1 млн токенов, `модель=вход/выход[/аудио]`). На `/review` видно расход в токенах
+и долларах за день и месяц, разбивку по моделям и среднюю цену одной оценённой тренировки.
+`AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD` — лимит в долларах: при превышении тренировки
+уходят в очередь, как при обычном лимите. Это оценка по токенам; точная сумма — в AI Studio.
 
 **Запасной план: очередь** (`app/pending.py`). Если лимит исчерпан или Gemini не ответил:
 

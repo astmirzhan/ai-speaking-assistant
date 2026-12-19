@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx2
 
+from app import usage
 from app.services import ai_config as cfg
 
 # Gemini names Safari's mp4 audio "audio/m4a".
@@ -53,6 +54,7 @@ async def transcribe_detailed(audio: bytes, content_type: str) -> dict:
             )
             if r.status_code >= 400:
                 raise STTError(f"transcribe HTTP {r.status_code}: {r.text[:300]}")
+            usage.note(cfg.STT_MODEL, r.json())  # token counter (app/usage.py)
             recognized = _parse(r.json())
             if recognized["text"].strip():
                 recognized["audio_observations"] = await _listen(client, headers, file, mime)
@@ -74,6 +76,7 @@ async def _listen(client, headers, file, mime):
                 {"type": "audio", "uri": file["uri"], "mime_type": file.get("mimeType", mime)}]},
         )
         if response.is_success:
+            usage.note(cfg.AUDIO_MODEL, response.json())  # token counter (app/usage.py)
             note = _parse(response.json())["text"].strip()
             if note and "INSUFFICIENT" not in note.upper():
                 return note[:2400]

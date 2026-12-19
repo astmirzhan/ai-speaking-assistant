@@ -137,7 +137,8 @@ async def grade_with_ai(db: Session, row: PracticeSession) -> str:
             return "manual"
         budget.record(db, "stt", row.user_id)
         try:
-            recognized = await stt.transcribe_detailed(Path(audio.path).read_bytes(), audio.mime)
+            with budget.tracked(db, "stt", row.user_id):
+                recognized = await stt.transcribe_detailed(Path(audio.path).read_bytes(), audio.mime)
         except stt.STTError as e:
             logger.warning("queued transcription failed: %s", e)
             return "waiting"
@@ -154,7 +155,8 @@ async def grade_with_ai(db: Session, row: PracticeSession) -> str:
         return "waiting"
     budget.record(db, "analysis", row.user_id)
     try:
-        report, tags = await score_session(row.mode, row.part, answers)
+        with budget.tracked(db, "analysis", row.user_id):
+            report, tags = await score_session(row.mode, row.part, answers)
     except scoring.ScoringError as e:
         logger.warning("queued scoring failed: %s", e)
         return "waiting"

@@ -172,3 +172,9 @@
 .review-form select, .review-form textarea { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font: inherit; background: var(--white); }
 .review-form .button { margin: 8px 0 10px; }
 @media (max-width: 720px) { .review-grid { grid-template-columns: 1fr; } .queue-notice, .review-form { padding: 24px 20px; } }
+.token-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.token-card { padding: 20px 22px; border-radius: 18px; background: var(--pale); }
+.token-card p { margin: 4px 0 0; }
+.token-cost { display: block; margin-top: 6px; font-size: 32px; line-height: 1.1; font-weight: 800; color: var(--emerald); letter-spacing: -.02em; }
+.token-kind td { color: var(--muted); font-style: italic; }
+@media (max-width: 720px) { .token-cards { grid-template-columns: 1fr; } }

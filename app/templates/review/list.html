@@ -40,6 +40,43 @@
     </div>
     <p class="page-note">Лимиты задаются в .env: AI_DAILY_TRANSCRIPTIONS, AI_MONTHLY_TRANSCRIPTIONS, AI_DAILY_ANALYSES, AI_MONTHLY_ANALYSES. Когда лимит исчерпан, новые тренировки попадают сюда, в очередь.</p>
 
+    <h2 class="review-subtitle">Токены и деньги</h2>
+    {% macro num(n) %}{{ '{:,}'.format(n).replace(',', ' ') }}{% endmacro %}
+    {% macro money(t) %}{% if not t.calls %}—{% elif t.unpriced == t.calls %}<span class="field-hint">нет цены в AI_PRICES</span>{% else %}${{ '%.4f' % t.cost }}{% if t.unpriced %}<span class="field-hint"> + {{ t.unpriced }} без цены</span>{% endif %}{% endif %}{% endmacro %}
+    <div class="token-cards">
+      {% for period, title in [('day', 'Сегодня'), ('month', 'В этом месяце')] %}
+      {% set t = tokens[period].total %}
+      <article class="token-card{% if tokens[period].limit and t.cost >= tokens[period].limit %} usage-full{% endif %}">
+        <p class="ticket-label">{{ title }}</p>
+        <strong class="token-cost">{% if t.calls %}${{ '%.2f' % t.cost }}{% else %}$0{% endif %}</strong>
+        <p>{% if tokens[period].limit %}из ${{ '%.2f' % tokens[period].limit }}{% else %}<span class="field-hint">лимит в долларах не задан</span>{% endif %}</p>
+        <p class="field-hint">{{ num(t.input) }} вход · {{ num(t.audio) }} аудио · {{ num(t.output) }} выход · {{ t.calls }} вызовов</p>
+      </article>
+      {% endfor %}
+      <article class="token-card">
+        <p class="ticket-label">Одна оценённая тренировка</p>
+        <strong class="token-cost">{% if tokens.per_training is not none %}≈ ${{ '%.3f' % tokens.per_training }}{% else %}—{% endif %}</strong>
+        <p class="field-hint">средняя цена за месяц: распознавание + разбор</p>
+      </article>
+    </div>
+
+    <div class="history-table-wrap">
+      <table class="history-table usage-table">
+        <thead><tr><th scope="col">За месяц, по моделям</th><th scope="col">Вызовов</th><th scope="col">Вход</th><th scope="col">Аудио</th><th scope="col">Выход</th><th scope="col">Цена</th></tr></thead>
+        <tbody>
+          {% for m in tokens.month.by_model %}
+          <tr><td>{{ m.name }}</td><td>{{ m.calls }}</td><td>{{ num(m.input) }}</td><td>{{ num(m.audio) }}</td><td>{{ num(m.output) }}</td><td>{{ money(m) }}</td></tr>
+          {% else %}
+          <tr><td colspan="6" class="field-hint">В этом месяце обращений к Gemini ещё не было.</td></tr>
+          {% endfor %}
+          {% for k in tokens.month.by_kind %}
+          <tr class="token-kind"><td>{{ k.label }}</td><td>{{ k.calls }}</td><td>{{ num(k.input) }}</td><td>{{ num(k.audio) }}</td><td>{{ num(k.output) }}</td><td>{{ money(k) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="page-note">Цены задаются в .env (AI_PRICES, долларов за 1 млн токенов); выход включает «размышления» модели. {% if not prices_set %}<b>Цены не заданы:</b> токены считаются, а сумма будет $0.{% endif %} Лимит в долларах: AI_DAILY_BUDGET_USD, AI_MONTHLY_BUDGET_USD. Это оценка по токенам; точная сумма — в Google AI Studio, вкладка Spend.</p>
+
     <h2 class="review-subtitle">Очередь на оценку</h2>
     {% if queued %}
     <div class="history-table-wrap">

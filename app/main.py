@@ -14,10 +14,10 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, budget, pending, schema_upgrade
+from app import auth, budget, pending, schema_upgrade, usage
 from app.auth import LoginRequired, current_user, page_user, require_user
 from app.db import Base, engine, get_db
-from app.models import AIUsage, Attempt, AuthSession, PracticeSession, QueuedAudio, Signup, User
+from app.models import AITokens, AIUsage, Attempt, AuthSession, PracticeSession, QueuedAudio, Signup, User
 from app.questions import find_question, random_question, session_questions
 from app.schemas import SessionAnalysisIn, SignupIn
 from app.services import scoring, stt
@@ -226,6 +226,7 @@ def delete_user_data(db: Session, user: User) -> None:
     pending.delete_audio(db, list(refs))  # kept recordings are files on disk, not only rows
     # AI usage stays for the month's spending count, but no longer points to the person.
     db.query(AIUsage).filter(AIUsage.user_id == user.id).update({AIUsage.user_id: None})
+    db.query(AITokens).filter(AITokens.user_id == user.id).update({AITokens.user_id: None})
     db.execute(delete(Attempt).where(Attempt.user_id == user.id))
     db.execute(delete(PracticeSession).where(PracticeSession.user_id == user.id))
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
@@ -362,7 +363,8 @@ async def transcribe_session_answer(
         return keep_for_later("limit")
     budget.record(db, "stt", user.id)
     try:
-        recognized = await stt.transcribe_detailed(data, content_type)
+        with budget.tracked(db, "stt", user.id):
+            recognized = await stt.transcribe_detailed(data, content_type)
     except stt.STTError as e:
         logger.warning("session transcription failed, answer kept for the queue: %s", e)
         return keep_for_later("unavailable")
@@ -420,7 +422,8 @@ async def analyze_session(payload: SessionAnalysisIn, user: User = Depends(requi
         return queued("limit")
     budget.record(db, "analysis", user.id)
     try:
-        report, tags = await score_session(payload.mode, payload.part, data)
+        with budget.tracked(db, "analysis", user.id):
+            report, tags = await score_session(payload.mode, payload.part, data)
     except scoring.ScoringError as e:
         logger.warning("session scoring failed, session queued: %s", e)
         return queued("unavailable")
@@ -473,7 +476,8 @@ async def analyze(
         raise HTTPException(503, "Лимит AI-оценок на сегодня исчерпан. Попробуйте позже.")
     budget.record(db, "stt", user.id)
     try:
-        recognized = await stt.transcribe_detailed(data, content_type)
+        with budget.tracked(db, "stt", user.id):
+            recognized = await stt.transcribe_detailed(data, content_type)
     except stt.STTError as e:
         logger.warning("answer transcription failed: %s", e)
         raise HTTPException(502, "Не удалось распознать ответ. Проверьте настройки Gemini и попробуйте позже.") from e
@@ -482,8 +486,9 @@ async def analyze(
         raise HTTPException(422, "Не удалось распознать речь. Говорите ближе к микрофону и попробуйте ещё раз.")
     budget.record(db, "analysis", user.id)
     try:
-        result = await scoring.score(question_prompt(question), transcript,
-                                     part=question["part"], metrics=stt.speech_metrics(recognized))
+        with budget.tracked(db, "analysis", user.id):
+            result = await scoring.score(question_prompt(question), transcript,
+                                         part=question["part"], metrics=stt.speech_metrics(recognized))
     except (stt.STTError, scoring.ScoringError) as e:
         logger.warning("answer analysis failed: %s", e)
         raise HTTPException(502, "Не удалось разобрать ответ. Проверьте настройки Gemini и попробуйте позже.") from e
@@ -509,6 +514,7 @@ def review_list(request: Request, user: User = Depends(reviewer_user), db: Sessi
     queued = db.scalars(select(PracticeSession).where(PracticeSession.status == "queued")
                         .order_by(PracticeSession.created_at)).all()
     return render(request, "review/list.html", user, active="review", queued=queued, usage=budget.summary(db),
+                  tokens=budget.token_summary(db), prices_set=bool(usage.prices()),
                   mode_label=mode_label, retention=pending.retention_days(), message=request.query_params.get("m"))
 
 
